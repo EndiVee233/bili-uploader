@@ -19,3 +19,5 @@ python app.py                     # 真实模式（页面右上角粘贴 Cookie�
 打开 `http://127.0.0.1:8765/`。
 
 > 注意：`session_cookies.json`（如你自己保存）含明文凭据，已在 `.gitignore` 中排除，请勿提交。
+
+我也不知道我为什么要做这个
