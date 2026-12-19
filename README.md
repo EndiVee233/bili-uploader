@@ -1,0 +1,21 @@
+# bili-uploader
+
+仿 bilibili 创作中心「视频投稿」页的本地 Web 投稿器，基于 Python 标准库（无第三方依赖）。
+
+支持国内投稿区与英文等海外投稿区（`/en/platform/upload/video/frame`）、多 P 上传、封面、定时发布、
+稿件管理 / 编辑 / 加入合集，以及 B 站投稿链路的完整本地实现（选线 → preupload → UPOS 分片上传 → 封面 → add/v3）。
+
+- 详细使用说明见 [README.md](README.md)
+- B 站海外投稿接口逆向与实测记录见 [docs/](docs/)
+- 对应的 biliup 海外适配补丁见 [patches/](patches/)（可应用于 biliup 上游仓库）
+
+## 快速开始
+
+```bash
+python app.py --mock              # 演示模式（不向 B 站提交）
+python app.py                     # 真实模式（页面右上角粘贴 Cookie）
+```
+
+打开 `http://127.0.0.1:8765/`。
+
+> 注意：`session_cookies.json`（如你自己保存）含明文凭据，已在 `.gitignore` 中排除，请勿提交。

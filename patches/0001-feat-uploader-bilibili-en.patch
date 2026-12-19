@@ -1,0 +1,762 @@
+From 3bcc1c4e41e999166297f27711bb69bf56d97d12 Mon Sep 17 00:00:00 2001
+From: EndiVee233 <EndiVee233@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 22:57:08 +0800
+Subject: [PATCH] =?UTF-8?q?feat(uploader):=20=E6=94=AF=E6=8C=81=20bilibili?=
+ =?UTF-8?q?=20=E6=B5=B7=E5=A4=96=E6=8A=95=E7=A8=BF=E5=8C=BA=EF=BC=88/en/?=
+ =?UTF-8?q?=20=E7=AD=89=EF=BC=89?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- 新增 uploader/overseas.rs：语言归一化、x-bili-locale-json / device-req-json、pre_lang 与 submit/edit/cover 参数构造，附单元测试
+- Studio 增加 lang 字段（CLI --lang / YAML lang），序列化时跳过，不提交给 B 站
+- submit_by_web / edit_by_web / cover_up / archive_pre 海外模式补齐 locale 参数
+- CLI --lang 默认切 Web 提交，tid 默认 171 归零；/bili/archive/pre 支持 ?lang=en
+
+国内模式请求保持原样；261 项 biliup 单元测试通过，biliup-cli 类型检查通过。
+---
+ crates/biliup-cli/src/entry.rs                |  21 +-
+ .../src/server/api/bilibili_endpoints.rs      |   7 +-
+ crates/biliup-cli/src/uploader.rs             |  24 +-
+ crates/biliup/src/uploader.rs                 |   1 +
+ crates/biliup/src/uploader/archive_edit.rs    |   2 +-
+ crates/biliup/src/uploader/bilibili.rs        | 193 +++++++++++--
+ crates/biliup/src/uploader/overseas.rs        | 259 ++++++++++++++++++
+ 7 files changed, 469 insertions(+), 38 deletions(-)
+ create mode 100644 crates/biliup/src/uploader/overseas.rs
+
+diff --git a/crates/biliup-cli/src/entry.rs b/crates/biliup-cli/src/entry.rs
+index f06c13a..e77c0c8 100644
+--- a/crates/biliup-cli/src/entry.rs
++++ b/crates/biliup-cli/src/entry.rs
+@@ -156,6 +156,12 @@ pub async fn dispatch(cli: Cli, log_handle: LogHandle) -> AppResult<()> {
+             submit,
+         } => {
+             let video_path: Vec<_> = video_path.into_iter().map(expand_path).collect();
++            // 指定了海外投稿区（`--lang en`）时默认走 Web 接口，否则保持原有的 APP 默认值。
++            let default_submit = if studio.overseas_lang().is_some() {
++                SubmitOption::Web
++            } else {
++                SubmitOption::App
++            };
+             upload_by_command(
+                 studio,
+                 user_cookie,
+@@ -163,7 +169,7 @@ pub async fn dispatch(cli: Cli, log_handle: LogHandle) -> AppResult<()> {
+                 line,
+                 limit,
+                 chunk_size,
+-                submit.unwrap_or(SubmitOption::App),
++                submit.unwrap_or(default_submit),
+                 proxy,
+             )
+             .await?
+@@ -173,8 +179,19 @@ pub async fn dispatch(cli: Cli, log_handle: LogHandle) -> AppResult<()> {
+             config: Some(config),
+             chunk_size,
+             submit,
++            studio,
+             ..
+-        } => upload_by_config(expand_path(config), user_cookie, chunk_size, submit, proxy).await?,
++        } => {
++            upload_by_config(
++                expand_path(config),
++                user_cookie,
++                chunk_size,
++                submit,
++                studio.lang.as_deref(),
++                proxy,
++            )
++            .await?
++        }
+         Commands::Append {
+             video_path,
+             vid,
+diff --git a/crates/biliup-cli/src/server/api/bilibili_endpoints.rs b/crates/biliup-cli/src/server/api/bilibili_endpoints.rs
+index e0323c6..daf753c 100644
+--- a/crates/biliup-cli/src/server/api/bilibili_endpoints.rs
++++ b/crates/biliup-cli/src/server/api/bilibili_endpoints.rs
+@@ -12,11 +12,12 @@ use ormlite::Model;
+ use serde::Deserialize;
+ use std::collections::HashMap;
+ 
+-/// B站投稿预处理端点
++/// B站投稿预处理端点；可选 `?lang=en` 查询英文等海外投稿区的分区/账号模式
+ pub async fn archive_pre_endpoint(
+-    Query(_params): Query<HashMap<String, String>>,
++    Query(params): Query<HashMap<String, String>>,
+     State(pool): State<ConnectionPool>,
+ ) -> Result<Json<serde_json::Value>, Response> {
++    let lang = params.get("lang").map(String::as_str);
+     // 获取所有B站Cookie配置
+     let configurations = Configuration::select()
+         .where_("key = 'bilibili-cookies'")
+@@ -29,7 +30,7 @@ pub async fn archive_pre_endpoint(
+     for cookies in configurations {
+         if let Ok(bili) = login_by_cookies(cookies.value, None).await {
+             return Ok(Json(
+-                bili.archive_pre()
++                bili.archive_pre_for(lang)
+                     .await
+                     .change_context(AppError::Unknown)
+                     .map_err(report_to_response)?,
+diff --git a/crates/biliup-cli/src/uploader.rs b/crates/biliup-cli/src/uploader.rs
+index 8e4bcd0..8f52567 100644
+--- a/crates/biliup-cli/src/uploader.rs
++++ b/crates/biliup-cli/src/uploader.rs
+@@ -188,6 +188,7 @@ pub async fn upload_by_command(
+             .map(|s| s.to_string())
+             .unwrap();
+     }
++    studio.apply_overseas_defaults();
+     cover_up(&mut studio, &bili).await?;
+     studio.videos = upload(&video_path, &bili, line, limit, chunk_size).await?;
+ 
+@@ -214,12 +215,17 @@ pub async fn upload_by_config(
+     user_cookie: PathBuf,
+     chunk_size_override: Option<usize>,
+     submit_override: Option<SubmitOption>,
++    lang_override: Option<&str>,
+     proxy: Option<&str>,
+ ) -> AppResult<()> {
+     // println!("number of concurrent futures: {limit}");
+     let bilibili = login_by_cookies(user_cookie, proxy).await?;
+     let config = load_config(&config).change_context_lazy(|| AppError::Unknown)?;
+     for (filename_patterns, mut studio) in config.streamers {
++        // 命令行 `--lang` 优先于配置文件里的 `lang`
++        if let Some(lang) = lang_override {
++            studio.lang = Some(lang.to_string());
++        }
+         let mut paths = Vec::new();
+         for entry in glob::glob(&filename_patterns)
+             .change_context_lazy(|| AppError::Unknown)?
+@@ -231,6 +237,7 @@ pub async fn upload_by_config(
+             warn!("未搜索到匹配的视频文件：{filename_patterns}");
+             continue;
+         }
++        studio.apply_overseas_defaults();
+         cover_up(&mut studio, &bilibili).await?;
+ 
+         studio.videos = upload(
+@@ -244,8 +251,12 @@ pub async fn upload_by_config(
+             chunk_size_override.or(config.chunk_size),
+         )
+         .await?;
+-        // 命令行参数优先，如果没有提供则使用配置文件中的设置
+-        let submit_option = submit_override.clone().unwrap_or(config.submit.clone());
++        // 命令行参数优先；指定了海外投稿区的投稿配置默认走 Web 接口，其余用配置文件中的设置
++        let submit_option = match submit_override.clone() {
++            Some(submit) => submit,
++            None if studio.overseas_lang().is_some() => SubmitOption::Web,
++            None => config.submit.clone(),
++        };
+         match submit_option {
+             SubmitOption::BCutAndroid => bilibili
+                 .submit_by_bcut_android(&studio, proxy)
+@@ -348,7 +359,7 @@ pub async fn edit(
+         && !cover.starts_with("https://")
+         && !cover.starts_with("http://")
+     {
+-        *cover = upload_cover_file(cover, &bilibili).await?;
++        *cover = upload_cover_file(cover, &bilibili, None).await?;
+     }
+     bilibili
+         .edit_archive(&vid, changes, proxy)
+@@ -463,12 +474,12 @@ pub(crate) async fn login_by_cookies(
+     })
+ }
+ 
+-async fn upload_cover_file(path: &str, bili: &BiliBili) -> AppResult<String> {
++async fn upload_cover_file(path: &str, bili: &BiliBili, lang: Option<&str>) -> AppResult<String> {
+     let path = crate::cli::expand_path(PathBuf::from(path));
+     let bytes = std::fs::read(&path)
+         .change_context_lazy(|| AppError::Custom(format!("cover: {}", path.display())))?;
+     let url = bili
+-        .cover_up(&bytes)
++        .cover_up_for(&bytes, lang)
+         .await
+         .change_context_lazy(|| AppError::Unknown)?;
+     info!("{url}");
+@@ -477,7 +488,8 @@ async fn upload_cover_file(path: &str, bili: &BiliBili) -> AppResult<String> {
+ 
+ pub async fn cover_up(studio: &mut Studio, bili: &BiliBili) -> AppResult<()> {
+     if !studio.cover.is_empty() {
+-        studio.cover = upload_cover_file(&studio.cover, bili).await?;
++        let url = upload_cover_file(&studio.cover, bili, studio.lang.as_deref()).await?;
++        studio.cover = url;
+     }
+     Ok(())
+ }
+diff --git a/crates/biliup/src/uploader.rs b/crates/biliup/src/uploader.rs
+index 43c8e54..813ae41 100644
+--- a/crates/biliup/src/uploader.rs
++++ b/crates/biliup/src/uploader.rs
+@@ -14,6 +14,7 @@ use std::task::{Context, Poll};
+ pub mod bilibili;
+ pub mod credential;
+ pub mod line;
++pub mod overseas;
+ pub mod season;
+ pub mod util;
+ 
+diff --git a/crates/biliup/src/uploader/archive_edit.rs b/crates/biliup/src/uploader/archive_edit.rs
+index 218bcff..0a7aaf6 100644
+--- a/crates/biliup/src/uploader/archive_edit.rs
++++ b/crates/biliup/src/uploader/archive_edit.rs
+@@ -155,7 +155,7 @@ impl BiliBili {
+     ) -> Result<Value> {
+         let view = self.video_data(vid, proxy).await?;
+         let payload = changes.payload(view, vid, unix_timestamp())?;
+-        self.send_web_edit(&payload).await
++        self.send_web_edit(&payload, None).await
+     }
+ }
+ 
+diff --git a/crates/biliup/src/uploader/bilibili.rs b/crates/biliup/src/uploader/bilibili.rs
+index 9eb8e13..60fb5e1 100644
+--- a/crates/biliup/src/uploader/bilibili.rs
++++ b/crates/biliup/src/uploader/bilibili.rs
+@@ -5,6 +5,7 @@ pub use archive_edit::ArchiveEdit;
+ use crate::ReqwestClientBuilderExt;
+ use crate::error::{Kind, Result};
+ use crate::uploader::credential::LoginInfo;
++use crate::uploader::overseas;
+ use serde::ser::Error;
+ use serde::{Deserialize, Serialize};
+ use serde_json::{Value, json};
+@@ -149,12 +150,38 @@ pub struct Studio {
+     #[serde(default)]
+     pub up_close_danmu: bool,
+ 
++    /// 投稿区语言：留空走国内版投稿区；填 `en`（或 `ja` 等海外语言）改走对应语言的
++    /// 海外投稿区（如 `/en/platform/upload/video/frame`），请求会附带该投稿区的
++    /// locale 参数，且不要求选择分区（`tid` 保持 0 即可）。
++    #[cfg_attr(feature = "cli", clap(long, value_name = "LANG"))]
++    #[serde(default, skip_serializing)]
++    pub lang: Option<String>,
++
+     /// 自定义提交参数
+     #[cfg_attr(feature = "cli", clap(long, value_parser = parse_extra_fields))]
+     #[serde(flatten)]
+     pub extra_fields: Option<HashMap<String, Value>>,
+ }
+ 
++impl Studio {
++    /// `--tid` 的缺省值（生活 → 日常）；跨平台默认分区也使用该值。
++    pub const DEFAULT_TID: u16 = 171;
++
++    /// 规整后的海外投稿区语言；`None` 表示走国内版投稿区。
++    pub fn overseas_lang(&self) -> Option<&'static str> {
++        self.lang.as_deref().and_then(overseas::normalize_lang)
++    }
++
++    /// CLI / 配置里未显式选择分区时 `tid` 会是默认的 [`DEFAULT_TID`]（171）；
++    /// 海外投稿页未选分区时 `tid` 是 0，指定了 `--lang` 时把默认值归零，
++    /// 避免把国内分区带给海外投稿区。
++    pub fn apply_overseas_defaults(&mut self) {
++        if self.overseas_lang().is_some() && self.tid == Self::DEFAULT_TID {
++            self.tid = 0;
++        }
++    }
++}
++
+ #[cfg(feature = "cli")]
+ fn parse_extra_fields(s: &str) -> std::result::Result<HashMap<String, Value>, String> {
+     serde_json::from_str(s).map_err(|e| e.to_string())
+@@ -598,20 +625,22 @@ impl BiliBili {
+     }
+ 
+     /// 通过 Web 接口投稿
++    ///
++    /// `studio.lang` 指向海外投稿区（如 `en`）时，请求按 `/en/` 投稿页的约定附带
++    /// `web_location`、locale 参数，并在请求体中补 `csrf`。
+     pub async fn submit_by_web(
+         &self,
+         studio: &Studio,
+         proxy: Option<&str>,
+     ) -> Result<ResponseData> {
+-        let ts = std::time::SystemTime::now()
+-            .duration_since(std::time::UNIX_EPOCH)
+-            .unwrap()
+-            .as_millis();
++        let ts = now_millis();
+         let csrf = self.get_csrf()?;
++        let lang = studio.overseas_lang();
+ 
+         let url_str = "https://member.bilibili.com/x/vu/web/add/v3";
+-        let params = [("t", ts.to_string()), ("csrf", csrf.to_string())];
++        let params = overseas::submit_query(lang, ts, csrf);
+         let url = reqwest::Url::parse_with_params(url_str, &params).unwrap();
++        let body = overseas::web_body(serde_json::to_value(studio)?, lang, csrf);
+ 
+         let jar = self.web_cookie_jar(&url)?;
+ 
+@@ -621,7 +650,7 @@ impl BiliBili {
+             .timeout(Duration::new(60, 0))
+             .build()?
+             .post(url)
+-            .json(studio)
++            .json(&body)
+             .send()
+             .await?
+             .json()
+@@ -643,21 +672,28 @@ impl BiliBili {
+     }
+ 
+     pub async fn edit_by_web(&self, studio: &Studio) -> Result<serde_json::Value> {
+-        self.send_web_edit(studio).await
++        self.send_web_edit(studio, studio.overseas_lang()).await
+     }
+ 
+-    async fn send_web_edit(&self, studio: &impl Serialize) -> Result<Value> {
+-        let ts = std::time::SystemTime::now()
+-            .duration_since(std::time::UNIX_EPOCH)
+-            .unwrap()
+-            .as_millis();
++    /// `lang` 指向海外投稿区时附带 locale 查询参数，并在请求体中补 `csrf`。
++    async fn send_web_edit(
++        &self,
++        studio: &impl Serialize,
++        lang: Option<&str>,
++    ) -> Result<Value> {
++        let ts = now_millis();
++        let csrf = self.get_csrf()?;
++        let params = overseas::edit_query(lang, ts, csrf);
++        let url = reqwest::Url::parse_with_params(
++            "https://member.bilibili.com/x/vu/web/edit",
++            &params,
++        )
++        .unwrap();
++        let body = overseas::web_body(serde_json::to_value(studio)?, lang, csrf);
+         let ret: serde_json::Value = self
+             .client
+-            .post(format!(
+-                "https://member.bilibili.com/x/vu/web/edit?t={ts}&csrf={}",
+-                self.get_csrf()?
+-            ))
+-            .json(studio)
++            .post(url)
++            .json(&body)
+             .send()
+             .await?
+             .json()
+@@ -873,13 +909,28 @@ impl BiliBili {
+     }
+ 
+     pub async fn archive_pre(&self) -> Result<Value> {
+-        Ok(self
+-            .client
+-            .get("https://member.bilibili.com/x/vupre/web/archive/pre")
+-            .send()
+-            .await?
+-            .json()
+-            .await?)
++        self.archive_pre_for(None).await
++    }
++
++    /// 投稿预处理。`lang` 指向海外投稿区（如 `en`）时请求 `archive/pre?lang=en` 并附带
++    /// locale 参数，返回该投稿区的账号模式、分区列表等；`None` 保持国内版请求不变。
++    pub async fn archive_pre_for(&self, lang: Option<&str>) -> Result<Value> {
++        let lang = lang.and_then(overseas::normalize_lang);
++        let url = match lang {
++            None => "https://member.bilibili.com/x/vupre/web/archive/pre".to_string(),
++            Some(lang) => {
++                let mut query = vec![("lang", overseas::pre_lang(lang).to_string())];
++                query.extend(overseas::locale_query(lang));
++                query.push(("t", now_millis().to_string()));
++                reqwest::Url::parse_with_params(
++                    "https://member.bilibili.com/x/vupre/web/archive/pre",
++                    &query,
++                )
++                .unwrap()
++                .to_string()
++            }
++        };
++        Ok(self.client.get(url).send().await?.json().await?)
+     }
+ 
+     pub async fn recommend_tag(&self, subtype_id: u16, title: &str, key: &str) -> Result<Value> {
+@@ -914,12 +965,24 @@ impl BiliBili {
+     }
+ 
+     pub async fn cover_up(&self, input: &[u8]) -> Result<String> {
++        self.cover_up_for(input, None).await
++    }
++
++    /// 上传封面。`lang` 指向海外投稿区时按投稿页约定附带 locale 查询参数与 `csrf`。
++    pub async fn cover_up_for(&self, input: &[u8], lang: Option<&str>) -> Result<String> {
++        let csrf = self.get_csrf()?;
++        let lang = lang.and_then(overseas::normalize_lang);
++        let mut url = reqwest::Url::parse("https://member.bilibili.com/x/vu/web/cover/up").unwrap();
++        let query = overseas::cover_query(lang, now_millis(), csrf);
++        if !query.is_empty() {
++            url.query_pairs_mut().extend_pairs(query);
++        }
+         let response = self
+             .client
+-            .post("https://member.bilibili.com/x/vu/web/cover/up")
++            .post(url)
+             .form(&json!({
+                 "cover": format!("data:image/jpeg;base64,{}", base64::Engine::encode(&base64::engine::general_purpose::STANDARD, input)),
+-                "csrf": self.get_csrf()?
++                "csrf": csrf
+             }))
+             .send()
+             .await?;
+@@ -1085,6 +1148,14 @@ fn unix_timestamp() -> u64 {
+         .as_secs()
+ }
+ 
++/// 毫秒时间戳，Web 接口的 `t` 参数使用。
++fn now_millis() -> u64 {
++    std::time::SystemTime::now()
++        .duration_since(std::time::UNIX_EPOCH)
++        .unwrap()
++        .as_millis() as u64
++}
++
+ /// 将时间戳格式化为本地时间
+ fn format_timestamp(timestamp: u64) -> String {
+     chrono::DateTime::from_timestamp(timestamp as i64, 0)
+@@ -1372,3 +1443,73 @@ mod studio_tid_v2_tests {
+         );
+     }
+ }
++
++#[cfg(test)]
++mod studio_overseas_tests {
++    use super::Studio;
++
++    fn base_studio_json() -> serde_json::Value {
++        serde_json::json!({
++            "copyright": 1,
++            "source": "",
++            "tid": 171,
++            "cover": "",
++            "title": "t",
++            "desc": "",
++            "dynamic": "",
++            "tag": "",
++            "dolby": 0,
++            "lossless_music": 0,
++            "no_reprint": 0,
++            "charging_pay": 0,
++            "up_selection_reply": false,
++            "up_close_reply": false,
++            "up_close_danmu": false
++        })
++    }
++
++    #[test]
++    fn studio_lang_parses_from_json_but_is_not_serialized() {
++        let mut raw = base_studio_json();
++        raw["lang"] = serde_json::json!("en");
++        let studio: Studio = serde_json::from_value(raw).unwrap();
++        assert_eq!(studio.lang.as_deref(), Some("en"));
++        assert_eq!(studio.overseas_lang(), Some("en"));
++
++        let value = serde_json::to_value(&studio).unwrap();
++        assert!(
++            value.get("lang").is_none(),
++            "lang 是 biliup 内部开关，不能跟着稿件提交给 B 站: {value}"
++        );
++        assert_eq!(value["tid"], 171);
++    }
++
++    #[test]
++    fn studio_without_lang_stays_domestic() {
++        let studio: Studio = serde_json::from_value(base_studio_json()).unwrap();
++        assert!(studio.lang.is_none());
++        assert!(studio.overseas_lang().is_none());
++    }
++
++    #[test]
++    fn overseas_defaults_only_zero_the_cli_default_tid() {
++        let mut studio: Studio = serde_json::from_value(base_studio_json()).unwrap();
++        studio.lang = Some("en".into());
++        studio.apply_overseas_defaults();
++        assert_eq!(
++            studio.tid, 0,
++            "海外投稿区未选分区时 tid 为 0，CLI 默认的 171 不能带过去"
++        );
++
++        let mut explicit: Studio = serde_json::from_value(base_studio_json()).unwrap();
++        explicit.tid = 95;
++        explicit.lang = Some("en".into());
++        explicit.apply_overseas_defaults();
++        assert_eq!(explicit.tid, 95, "显式指定的分区保持不变");
++
++        let mut domestic: Studio = serde_json::from_value(base_studio_json()).unwrap();
++        domestic.lang = Some("zh-CN".into());
++        domestic.apply_overseas_defaults();
++        assert_eq!(domestic.tid, 171, "国内写法不启用海外默认值");
++    }
++}
+diff --git a/crates/biliup/src/uploader/overseas.rs b/crates/biliup/src/uploader/overseas.rs
+new file mode 100644
+index 0000000..ae9cea9
+--- /dev/null
++++ b/crates/biliup/src/uploader/overseas.rs
+@@ -0,0 +1,259 @@
++//! 海外 / 多语言投稿区（`/en/platform/upload/video/frame` 等）的请求约定。
++//!
++//! B 站创作中心的英文等海外投稿区与国内版共用 `member.bilibili.com` 的接口，
++//! 前端只根据路径首段的语言前缀（如 `/en/`）判定 `overseas`，并做以下调整：
++//!
++//! - 每个 XHR 附带 `x-bili-locale-json`（`c_locale.language = en`）与
++//!   `x-bili-device-req-json`（`mobi_app = web_i`、`spmid = 333.1024`）查询参数；
++//! - Web 投稿 `/x/vu/web/add/v3` 额外带 `web_location=333.1024`，请求体里也补一份 `csrf`；
++//! - 投稿预处理 `/x/vupre/web/archive/pre` 带 `lang=en`（中文 `ch`、日文 `jp`、其余 `en`）；
++//! - 海外模式下不要求选择分区（`tid` 可以保持初始值 `0`），但标签必填。
++//!
++//! 这些取值来自投稿页前端（`videoup` 微应用）的实际实现，集中放在这里，
++//! 避免散落在各个请求里。
++
++use serde_json::{Value, json};
++
++/// 前端 `isOverseasByPath` 认可的路径语言前缀（大小写不敏感）。
++pub const OVERSEAS_LANGS: &[&str] = &[
++    "en", "th", "vi", "id", "ja", "zh-Hant", "zh-Hans", "ar", "pt", "es", "tr", "ru", "ms",
++];
++
++/// 投稿页的 spmid，也是 `x-bili-device-req-json.spmid` 与 `web_location` 的取值。
++pub const UPLOAD_SPMID: &str = "333.1024";
++
++/// 规整用户传入的 `lang`：`en`、`en-US`、`EN_us` 都得到 `Some("en")`；
++/// 空值或 `zh` / `zh-CN` / `ch` / `cn` 等国内写法返回 `None`，继续走国内版。
++pub fn normalize_lang(lang: &str) -> Option<&'static str> {
++    let raw = lang.trim();
++    if raw.is_empty() {
++        return None;
++    }
++    let lower = raw.to_ascii_lowercase();
++    if let Some(exact) = OVERSEAS_LANGS
++        .iter()
++        .find(|l| l.eq_ignore_ascii_case(&lower))
++    {
++        return Some(exact);
++    }
++    let base = lower.split(['-', '_']).next().unwrap_or("");
++    // zh 的海外前缀只有 zh-Hans / zh-Hant（上面已精确匹配），zh-CN 等国内写法不算
++    if base == "zh" {
++        return None;
++    }
++    OVERSEAS_LANGS
++        .iter()
++        .find(|l| l.eq_ignore_ascii_case(base))
++        .copied()
++}
++
++/// 请求里的 `x-bili-locale-json`：`c_locale.language` 取当前语言；
++/// 非 `zh-Hans` 时 `always_translate` 为 true（对应投稿页默认开启的自动翻译）。
++pub fn locale_json(lang: &str) -> String {
++    json!({
++        "c_locale": { "language": lang },
++        "always_translate": !lang.eq_ignore_ascii_case("zh-Hans"),
++    })
++    .to_string()
++}
++
++/// 请求里的 `x-bili-device-req-json`：海外投稿页的 `mobi_app` 固定是 `web_i`。
++pub fn device_req_json() -> String {
++    json!({
++        "platform": "web",
++        "device": "pc",
++        "mobi_app": "web_i",
++        "spmid": UPLOAD_SPMID,
++    })
++    .to_string()
++}
++
++/// 海外投稿页的 axios 拦截器给每个请求追加的公共查询参数。
++pub fn locale_query(lang: &str) -> Vec<(&'static str, String)> {
++    vec![
++        ("x-bili-locale-json", locale_json(lang)),
++        ("x-bili-device-req-json", device_req_json()),
++    ]
++}
++
++/// `/x/vupre/web/archive/pre?lang=` 的取值：中文 `ch`、日文 `jp`、其余 `en`。
++pub fn pre_lang(lang: &str) -> &'static str {
++    let lower = lang.to_ascii_lowercase();
++    let base = lower.split(['-', '_']).next().unwrap_or("");
++    match base {
++        "zh" | "ch" | "cn" => "ch",
++        "ja" | "jp" => "jp",
++        _ => "en",
++    }
++}
++
++/// Web 投稿 `/x/vu/web/add/v3` 的查询参数。
++///
++/// `lang = None` 时与 biliup 原有国内版参数一致（`t` + `csrf`）；
++/// 海外模式在前面附加 `web_location` 与 locale 参数，顺序与投稿页拦截器一致。
++pub fn submit_query(lang: Option<&str>, ts_ms: u64, csrf: &str) -> Vec<(&'static str, String)> {
++    let mut query = Vec::with_capacity(5);
++    if let Some(lang) = lang {
++        query.push(("web_location", UPLOAD_SPMID.to_string()));
++        query.extend(locale_query(lang));
++    }
++    query.push(("t", ts_ms.to_string()));
++    query.push(("csrf", csrf.to_string()));
++    query
++}
++
++/// Web 编辑 `/x/vu/web/edit` 的查询参数；海外模式附带 locale 参数。
++pub fn edit_query(lang: Option<&str>, ts_ms: u64, csrf: &str) -> Vec<(&'static str, String)> {
++    let mut query = Vec::with_capacity(4);
++    if let Some(lang) = lang {
++        query.extend(locale_query(lang));
++    }
++    query.push(("t", ts_ms.to_string()));
++    query.push(("csrf", csrf.to_string()));
++    query
++}
++
++/// 上传封面 `/x/vu/web/cover/up` 的查询参数；海外模式附带 locale 参数与 `csrf`。
++pub fn cover_query(lang: Option<&str>, ts_ms: u64, csrf: &str) -> Vec<(&'static str, String)> {
++    let mut query = Vec::with_capacity(5);
++    if let Some(lang) = lang {
++        query.extend(locale_query(lang));
++        query.push(("t", ts_ms.to_string()));
++        query.push(("csrf", csrf.to_string()));
++    }
++    query
++}
++
++/// 投稿 / 编辑的 JSON 请求体。海外模式下按投稿页拦截器的行为在体里补 `csrf`
++/// （国内版保持 biliup 原样，只把 `csrf` 放在 query 上）。
++pub fn web_body(mut body: Value, lang: Option<&str>, csrf: &str) -> Value {
++    if lang.is_some()
++        && let Some(obj) = body.as_object_mut()
++    {
++        obj.insert("csrf".into(), Value::String(csrf.to_string()));
++    }
++    body
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn normalize_lang_accepts_overseas_prefixes_and_region_variants() {
++        assert_eq!(normalize_lang("en"), Some("en"));
++        assert_eq!(normalize_lang(" EN "), Some("en"));
++        assert_eq!(normalize_lang("en-US"), Some("en"));
++        assert_eq!(normalize_lang("en_GB"), Some("en"));
++        assert_eq!(normalize_lang("ja-JP"), Some("ja"));
++        assert_eq!(normalize_lang("zh-Hant"), Some("zh-Hant"));
++        assert_eq!(normalize_lang("zh-Hans"), Some("zh-Hans"));
++    }
++
++    #[test]
++    fn normalize_lang_treats_domestic_and_unknown_as_none() {
++        for value in [
++            "", "  ", "zh", "zh-CN", "zh_CN", "zh_TW", "ch", "cn", "klingon",
++        ] {
++            assert_eq!(normalize_lang(value), None, "{value:?}");
++        }
++    }
++
++    #[test]
++    fn locale_json_matches_overseas_page() {
++        let value: Value = serde_json::from_str(&locale_json("en")).unwrap();
++        assert_eq!(value["c_locale"]["language"], "en");
++        assert_eq!(value["always_translate"], true);
++        assert!(value["c_locale"].get("script").is_none());
++
++        let zh: Value = serde_json::from_str(&locale_json("zh-Hans")).unwrap();
++        assert_eq!(zh["always_translate"], false);
++    }
++
++    #[test]
++    fn device_req_json_reports_web_i_upload_page() {
++        let value: Value = serde_json::from_str(&device_req_json()).unwrap();
++        assert_eq!(value["platform"], "web");
++        assert_eq!(value["device"], "pc");
++        assert_eq!(value["mobi_app"], "web_i");
++        assert_eq!(value["spmid"], "333.1024");
++    }
++
++    #[test]
++    fn pre_lang_maps_chinese_japanese_and_rest() {
++        assert_eq!(pre_lang("zh-Hans"), "ch");
++        assert_eq!(pre_lang("zh-Hant"), "ch");
++        assert_eq!(pre_lang("ja"), "jp");
++        assert_eq!(pre_lang("en"), "en");
++        assert_eq!(pre_lang("es-MX"), "en");
++    }
++
++    #[test]
++    fn domestic_submit_query_is_unchanged() {
++        let query = submit_query(None, 42, "jct");
++        assert_eq!(
++            query,
++            vec![
++                ("t", "42".to_string()),
++                ("csrf", "jct".to_string())
++            ]
++        );
++    }
++
++    #[test]
++    fn overseas_submit_query_mirrors_frontend_params() {
++        let query = submit_query(Some("en"), 42, "jct");
++        let names: Vec<_> = query.iter().map(|(k, _)| *k).collect();
++        assert_eq!(
++            names,
++            vec![
++                "web_location",
++                "x-bili-locale-json",
++                "x-bili-device-req-json",
++                "t",
++                "csrf"
++            ]
++        );
++        assert_eq!(query[0].1, "333.1024");
++        let locale: Value = serde_json::from_str(&query[1].1).unwrap();
++        assert_eq!(locale["c_locale"]["language"], "en");
++        let device: Value = serde_json::from_str(&query[2].1).unwrap();
++        assert_eq!(device["mobi_app"], "web_i");
++    }
++
++    #[test]
++    fn edit_and_cover_query_only_add_locale_like_frontend() {
++        let edit = edit_query(Some("en"), 7, "jct");
++        let names: Vec<_> = edit.iter().map(|(k, _)| *k).collect();
++        assert_eq!(
++            names,
++            vec!["x-bili-locale-json", "x-bili-device-req-json", "t", "csrf"]
++        );
++        assert_eq!(edit_query(None, 7, "jct").len(), 2);
++
++        let cover = cover_query(Some("en"), 9, "jct");
++        let names: Vec<_> = cover.iter().map(|(k, _)| *k).collect();
++        assert_eq!(
++            names,
++            vec![
++                "x-bili-locale-json",
++                "x-bili-device-req-json",
++                "t",
++                "csrf"
++            ]
++        );
++        assert!(cover_query(None, 9, "jct").is_empty());
++    }
++
++    #[test]
++    fn web_body_adds_csrf_only_overseas() {
++        let body = json!({"title": "t", "tid": 0});
++        let domestic = web_body(body.clone(), None, "jct");
++        assert!(domestic.get("csrf").is_none());
++
++        let overseas = web_body(body, Some("en"), "jct");
++        assert_eq!(overseas["csrf"], "jct");
++        assert_eq!(overseas["title"], "t");
++        assert_eq!(overseas["tid"], 0);
++    }
++}
+-- 
+2.55.0.windows.3
+

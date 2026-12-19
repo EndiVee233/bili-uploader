@@ -1,0 +1,6 @@
+session_cookies.json
+cookies.json
+uploads/
+__pycache__/
+*.pyc
+.DS_Store
