@@ -23,6 +23,8 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib import parse
 
+import native_dialog
+
 from bili import (
     BiliClient,
     BiliError,
@@ -733,6 +735,47 @@ class Handler(BaseHTTPRequestHandler):
                 with LOCK:
                     TOKENS[token] = {"path": dest, "name": name, "size": length}
                 return self._json({"ok": True, "token": token, "name": name, "size": length})
+            if path == "/api/pick-files":
+                # 弹出 Windows 原生文件选择框，返回本机绝对路径（不经浏览器中转）
+                body = self._read_json()
+                kind = body.get("kind") or "video"
+                multi = bool(body.get("multi", True))
+                try:
+                    paths = native_dialog.pick_files(
+                        kind=kind, multiselect=multi,
+                        initial_dir=body.get("initial_dir") or None,
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    return self._error("原生文件选择框不可用：%s" % exc)
+                files = []
+                for p in paths:
+                    if os.path.isfile(p):
+                        files.append({"path": os.path.abspath(p),
+                                      "name": os.path.basename(p),
+                                      "size": os.path.getsize(p)})
+                return self._json({"ok": True, "files": files, "cancelled": not files and not paths})
+            if path == "/api/pick-cover":
+                # 弹出原生图片选择框，服务端读取并返回 data URL（不经浏览器中转）
+                try:
+                    paths = native_dialog.pick_files(kind="image", multiselect=False,
+                                                     title="选择封面图片")
+                except Exception as exc:  # noqa: BLE001
+                    return self._error("原生文件选择框不可用：%s" % exc)
+                if not paths:
+                    return self._json({"ok": True, "cancelled": True})
+                p = paths[0]
+                try:
+                    data = open(p, "rb").read()
+                except OSError as exc:
+                    return self._error("无法读取封面：%s" % exc)
+                if len(data) > 20 * 1024 * 1024:
+                    return self._error("封面图片不能超过 20MB")
+                ext = os.path.splitext(p)[1].lower()
+                mime = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
+                        ".webp": "image/webp", ".gif": "image/gif", ".bmp": "image/bmp"}.get(ext, "image/jpeg")
+                data_url = "data:%s;base64,%s" % (mime, base64.b64encode(data).decode("ascii"))
+                return self._json({"ok": True, "name": os.path.basename(p),
+                                   "size": len(data), "data_url": data_url})
             if path == "/api/local_video":
                 body = self._read_json()
                 raw_path = (body.get("path") or "").strip().strip('"')

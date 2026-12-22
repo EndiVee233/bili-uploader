@@ -3,23 +3,38 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>视频投稿 - bilibili 创作中心</title>
+<title>创作中心 - 投稿 - 哔哩哔哩</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23fb7299'/%3E%3Cpath d='M9 11h14v10H9z' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='m12 8 3 3m5-3-3 3' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<header class="topbar">
-  <div class="topbar-inner">
-    <a class="brand" href="/" title="bilibili 创作中心">
-      <span class="bili-logo">bilibili</span>
-      <span class="brand-sub">创作中心</span>
+<!-- 顶栏 -->
+<header class="bili-header">
+  <div class="header-inner">
+    <a class="header-logo" href="/" title="bilibili 创作中心">
+      <svg viewBox="0 0 200 40" width="132" height="26" aria-hidden="true">
+        <text x="0" y="29" font-size="30" font-weight="bold" fill="#fb7299" font-family="Arial">bilibili</text>
+        <text x="132" y="28" font-size="17" fill="#fb7299" font-family="sans-serif">创作中心</text>
+      </svg>
     </a>
-    <nav class="topnav">
-      <a class="active" href="#upload" id="navUpload">视频投稿</a>
-      <a href="#manage" id="navManage">稿件管理</a>
-    </nav>
-    <div class="topbar-right">
+    <a class="home-link" href="https://www.bilibili.com" target="_blank" rel="noopener">
+      <svg viewBox="0 0 16 16" width="14" height="14"><path d="M2 7 8 2l6 5v6a1 1 0 0 1-1 1H9v-4H7v4H3a1 1 0 0 1-1-1V7Z" fill="currentColor"/></svg>
+      主站
+    </a>
+    <div class="header-right">
       <span class="mock-badge hidden" id="mockBadge">演示模式</span>
+      <a class="assistant-btn" href="#" title="创作助手">
+        <svg viewBox="0 0 16 16" width="13" height="13"><path d="M8 1a5 5 0 0 1 5 5v3a5 5 0 0 1-10 0V6a5 5 0 0 1 5-5Z" fill="currentColor"/><path d="M3 8H1m14 0h-2" stroke="currentColor" stroke-width="1.4"/></svg>
+        创作助手小B
+      </a>
+      <button class="icon-btn" type="button" title="消息" id="msgBtn">
+        <svg viewBox="0 0 20 20" width="18" height="18"><path d="M4 3h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8l-4 3v-3a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+        <span class="badge-dot" id="msgDot">1</span>
+      </button>
+      <button class="icon-btn" type="button" title="通知">
+        <svg viewBox="0 0 20 20" width="18" height="18"><path d="M10 2a5 5 0 0 0-5 5v3l-1.5 3h13L15 10V7a5 5 0 0 0-5-5Zm-2 13a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+      </button>
+      <span class="up-days">成为UP主的第 <b id="upDays">—</b> 天</span>
       <div class="account">
         <div class="avatar" id="avatar">UP</div>
         <div class="account-text">
@@ -32,423 +47,433 @@
   </div>
 </header>
 
-<main class="page">
-<section id="viewUpload">
-  <div class="page-head">
-    <h1>视频投稿</h1>
-    <p class="sub">上传视频并填写稿件信息。支持国内投稿区与英文等海外投稿区（<code>/en/platform/upload/video/frame</code> 等）。</p>
-  </div>
-
-  <div class="layout">
-    <div class="main-col">
-
-      <!-- 上传视频 -->
-      <section class="card">
-        <div class="card-title">
-          <h2>上传视频</h2>
-          <span class="hint">支持多 P，按列表顺序作为分 P 顺序</span>
+<div class="bili-body">
+  <!-- 左侧导航 -->
+  <aside class="bili-sidebar">
+    <button class="publish-btn" id="publishBtn" type="button">
+      <svg viewBox="0 0 16 16" width="15" height="15"><path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      发布
+    </button>
+    <nav class="side-nav">
+      <a class="side-item active" href="#upload" id="navUpload">
+        <svg viewBox="0 0 16 16" width="16" height="16"><path d="M2 7 8 2l6 5v6a1 1 0 0 1-1 1H9v-4H7v4H3a1 1 0 0 1-1-1V7Z" fill="currentColor"/></svg>
+        首页
+      </a>
+      <div class="side-group">
+        <div class="side-item group-title">
+          <svg viewBox="0 0 16 16" width="16" height="16"><rect x="2" y="2" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5 6h6M5 9h6" stroke="currentColor" stroke-width="1.2"/></svg>
+          内容管理
+          <svg class="chev" viewBox="0 0 16 16" width="12" height="12"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
         </div>
-        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="选择视频">
-          <div class="dz-icon">
-            <svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true">
-              <path d="M24 32V14m0 0-7 7m7-7 7 7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M10 30v4a4 4 0 0 0 4 4h20a4 4 0 0 0 4-4v-4" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>
-            </svg>
+        <a class="side-sub" href="#manage" id="navManage">视频管理</a>
+        <a class="side-sub" href="#manage">视频字幕管理</a>
+        <a class="side-sub" href="#manage">视频合集管理</a>
+      </div>
+      <div class="side-item">
+        <svg viewBox="0 0 16 16" width="16" height="16"><path d="M2 13V9m4 4V5m4 8V7m4 6V3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        数据中心
+      </div>
+      <div class="side-item group-title">
+        <svg viewBox="0 0 16 16" width="16" height="16"><circle cx="6" cy="6" r="3" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M1 14c0-3 2-5 5-5s5 2 5 5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+        粉丝互动
+        <svg class="chev" viewBox="0 0 16 16" width="12" height="12"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+      </div>
+      <div class="side-item group-title">
+        <svg viewBox="0 0 16 16" width="16" height="16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 4v4l3 2" stroke="currentColor" stroke-width="1.4" fill="none"/></svg>
+        创作变现
+        <svg class="chev" viewBox="0 0 16 16" width="12" height="12"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+      </div>
+      <div class="side-item group-title open">
+        <svg viewBox="0 0 16 16" width="16" height="16"><path d="M8 1 2 5v6l6 4 6-4V5L8 1Z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 5v6M5 8h6" stroke="currentColor" stroke-width="1.2"/></svg>
+        创作实验室
+        <svg class="chev" viewBox="0 0 16 16" width="12" height="12"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+      </div>
+      <a class="side-sub" href="#">花生AI</a>
+      <a class="side-sub" href="#">TOY</a>
+      <div class="side-item group-title">
+        <svg viewBox="0 0 16 16" width="16" height="16"><path d="M2 4h12v9H2z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5 8h6M5 11h4" stroke="currentColor" stroke-width="1.2"/></svg>
+        账号经营服务
+        <svg class="chev" viewBox="0 0 16 16" width="12" height="12"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+      </div>
+      <div class="side-item">
+        <svg viewBox="0 0 16 16" width="16" height="16"><circle cx="8" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 1v2m0 10v2M1 8h2m10 0h2M3 3l1.5 1.5m7 7L13 13M13 3l-1.5 1.5m-7 7L3 13" stroke="currentColor" stroke-width="1.1"/></svg>
+        创作设置
+      </div>
+    </nav>
+  </aside>
+
+  <!-- 主内容 -->
+  <main class="bili-main">
+    <section id="viewUpload">
+      <div class="upload-tabs">
+        <button class="utab active" type="button">视频投稿</button>
+        <button class="utab" type="button">短剧投稿</button>
+        <button class="utab" type="button">专栏投稿</button>
+        <button class="utab" type="button">UP动画激励</button>
+        <button class="utab" type="button">互动视频投稿</button>
+      </div>
+
+      <div class="upload-card">
+        <div class="upload-head">
+          <h1>发布视频</h1>
+          <button class="text-btn" id="batchBtn" type="button">批量操作</button>
+        </div>
+
+        <!-- 视频列表 -->
+        <div class="video-section">
+          <div class="video-section-head">
+            <span>将以下所有视频</span>
+            <button class="chip-btn" id="addSeasonTopBtn" type="button">加入合集</button>
           </div>
-          <p class="dz-main">拖拽视频到此处，或 <span class="link">点击选择视频</span></p>
-          <p class="dz-sub">支持 mp4 / flv / mov / mkv / webm 等常见格式；多 P 请一次选择多个文件</p>
-          <input type="file" id="fileInput" multiple hidden
-                 accept="video/*,.flv,.mkv,.ts,.mov,.avi,.wmv,.webm,.m4v,.mpg,.mpeg">
-        </div>
-        <div class="file-tools">
-          <button class="btn-chip" id="addLocalBtn" type="button">＋ 添加本机路径</button>
-          <span class="field-tip">本服务与视频在同一台电脑时，可直接填绝对路径，免去浏览器中转</span>
-        </div>
-        <div class="file-list" id="fileList"></div>
-      </section>
-
-      <!-- 基本设置 -->
-      <section class="card">
-        <div class="card-title"><h2>基本设置</h2></div>
-
-        <div class="form-row">
-          <label class="form-label" for="title"><span class="req">*</span>标题</label>
-          <div class="form-field">
-            <div class="input-wrap">
-              <input id="title" type="text" maxlength="80" autocomplete="off"
-                     placeholder="请输入稿件标题">
-              <span class="counter"><b id="titleCount">0</b>/80</span>
-            </div>
-            <p class="field-tip">标题不超过 80 个字</p>
+          <div class="video-panel" id="dropzone" tabindex="0" role="button" aria-label="选择本机视频">
+            <div class="video-items" id="fileList"></div>
+            <button class="add-video-card" id="addVideoBtn" type="button">
+              <span class="add-plus">＋</span><span>添加视频</span>
+            </button>
+            <button class="add-part-btn" id="addPartBtn" type="button">＋ 添加分P</button>
+            <p class="video-tip" id="videoTip">点击「添加视频」从本机选择（可多选）；也可把视频文件直接拖到此处</p>
           </div>
+          <input type="file" id="fileInput" multiple hidden accept="video/*,.flv,.mkv,.ts,.mov,.avi,.wmv,.webm,.m4v,.mpg,.mpeg">
+          <button class="hidden" id="addLocalBtn" type="button">添加本机路径</button>
         </div>
 
-        <div class="form-row" id="typeRow">
-          <label class="form-label"><span class="req" id="tidReq">*</span>分区</label>
-          <div class="form-field">
-            <div class="type-select" id="typeSelect">
-              <button type="button" class="type-btn" id="typeBtn" aria-haspopup="listbox">
-                <span id="typeBtnText">请选择分区</span>
-                <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              </button>
-              <div class="type-pop hidden" id="typePop" role="listbox">
-                <div class="type-col" id="typeParent"></div>
-                <div class="type-col type-child" id="typeChild"></div>
+        <!-- 基本设置 -->
+        <div class="settings-block">
+          <div class="settings-title">
+            <h2>基本设置</h2>
+            <button class="ai-fill-btn" id="aiFillBtn" type="button">
+              <svg viewBox="0 0 16 16" width="13" height="13"><path d="M8 1a5 5 0 0 1 5 5v3a5 5 0 0 1-10 0V6a5 5 0 0 1 5-5Z" fill="currentColor"/></svg>
+              小B帮你填
+            </button>
+          </div>
+
+          <div class="form-row">
+            <label class="form-label" for="title"><span class="req">*</span>标题</label>
+            <div class="form-field">
+              <div class="input-wrap">
+                <input id="title" type="text" maxlength="80" autocomplete="off" placeholder="请输入稿件标题">
+                <span class="counter"><b id="titleCount">0</b>/80</span>
               </div>
             </div>
-            <div class="tid-manual">
-              <span class="field-tip">tid</span>
-              <input id="tidManual" type="number" min="0" step="1" placeholder="自动" inputmode="numeric">
-              <span class="field-tip" id="tidTip">请选择视频分区</span>
+          </div>
+
+          <div class="form-row">
+            <label class="form-label">创作声明</label>
+            <div class="form-field">
+              <div class="radio-row">
+                <label class="radio-pill"><input type="radio" name="copyright" value="1" checked><span>自制（原创）</span></label>
+                <label class="radio-pill"><input type="radio" name="copyright" value="2"><span>转载</span></label>
+              </div>
+              <div id="sourceRow" class="hidden">
+                <input id="source" type="text" maxlength="200" placeholder="转载来源（转载必填）" style="margin-top:8px;width:100%">
+              </div>
             </div>
           </div>
-        </div>
 
-        <div class="form-row hidden" id="humanTypeRow">
-          <label class="form-label" for="humanTypeSelect"><span class="req" id="humanReq">*</span>类型</label>
-          <div class="form-field">
-            <select id="humanTypeSelect" class="short-select"></select>
-            <p class="field-tip">当前账号使用新版分区（type_mode=2），类型来自
-              <code>/x/vupre/web/archive/human/type2/list</code>；提交时写入 <code>human_type2</code>，<code>tid</code> 默认 21</p>
-          </div>
-        </div>
-
-        <div class="form-row">
-          <label class="form-label" for="tagInput"><span class="req" id="tagReq">*</span>标签</label>
-          <div class="form-field">
-            <div class="tag-box" id="tagBox">
-              <span id="tagChips" class="tag-chips"></span>
-              <input id="tagInput" type="text" autocomplete="off" placeholder="输入标签后按回车或逗号添加">
-            </div>
-            <p class="field-tip" id="tagTip">最多 12 个标签，每个不超过 20 个字；海外投稿区标签为必填</p>
-          </div>
-        </div>
-
-        <div class="form-row">
-          <label class="form-label" for="desc">简介</label>
-          <div class="form-field">
-            <div class="input-wrap">
-              <textarea id="desc" rows="4" maxlength="2000" placeholder="填写视频简介，让观众更了解你的作品"></textarea>
-              <span class="counter textarea-counter"><b id="descCount">0</b>/2000</span>
+          <div class="form-row" id="typeRow">
+            <label class="form-label"><span class="req" id="tidReq">*</span>分区</label>
+            <div class="form-field">
+              <div class="type-select" id="typeSelect">
+                <button type="button" class="type-btn" id="typeBtn" aria-haspopup="listbox">
+                  <span id="typeBtnText">请选择分区</span>
+                  <svg viewBox="0 0 16 16" width="14" height="14"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+                </button>
+                <div class="type-pop hidden" id="typePop" role="listbox">
+                  <div class="type-col" id="typeParent"></div>
+                  <div class="type-col type-child" id="typeChild"></div>
+                </div>
+              </div>
+              <div class="tid-manual">
+                <span class="field-tip">tid</span>
+                <input id="tidManual" type="number" min="0" step="1" placeholder="自动" inputmode="numeric">
+                <span class="field-tip" id="tidTip">请选择视频分区</span>
+              </div>
             </div>
           </div>
-        </div>
-      </section>
 
-      <!-- 封面 -->
-      <section class="card">
-        <div class="card-title">
-          <h2>封面</h2>
-          <span class="hint">建议 16:9，不超过 20MB</span>
-        </div>
-        <div class="cover-row">
-          <div class="cover-box" id="coverBox" role="button" tabindex="0">
-            <img id="coverPreview" alt="" class="hidden">
-            <div class="cover-placeholder" id="coverPlaceholder">
-              <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true">
-                <path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm2 11h12l-3.6-4.8-2.9 3.6-2-2.4L6 16Z" fill="currentColor"/>
-                <circle cx="8.5" cy="9" r="1.4" fill="currentColor"/>
-              </svg>
-              <span>点击上传封面</span>
-            </div>
-            <input type="file" id="coverInput" accept="image/*" hidden>
-          </div>
-          <div class="cover-info">
-            <p>不上传封面时，B 站会自动从视频中截取一帧。</p>
-            <p class="field-tip" id="coverName">未选择封面</p>
-            <button class="btn-chip hidden" id="coverRemoveBtn" type="button">移除封面</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- 版权声明 -->
-      <section class="card">
-        <div class="card-title"><h2>版权与来源</h2></div>
-        <div class="form-row">
-          <label class="form-label"><span class="req">*</span>类型</label>
-          <div class="form-field">
-            <div class="radio-row">
-              <label class="radio-pill"><input type="radio" name="copyright" value="1" checked><span>自制（原创）</span></label>
-              <label class="radio-pill"><input type="radio" name="copyright" value="2"><span>转载</span></label>
-            </div>
-            <p class="field-tip">自制：自己创作的作品；转载：需注明转载来源</p>
-          </div>
-        </div>
-        <div class="form-row hidden" id="sourceRow">
-          <label class="form-label" for="source"><span class="req">*</span>转载来源</label>
-          <div class="form-field">
-            <input id="source" type="text" maxlength="200" placeholder="填写原作者或原视频链接">
-          </div>
-        </div>
-      </section>
-
-      <!-- 更多设置 -->
-      <section class="card">
-        <div class="card-title">
-          <h2>更多设置</h2>
-          <span class="hint">均为可选，按需开启</span>
-        </div>
-
-        <div class="form-row">
-          <label class="form-label">发布</label>
-          <div class="form-field">
-            <div class="check-grid">
-              <label class="check"><input type="checkbox" id="isOnlySelf"><span>仅自己可见</span></label>
-              <label class="check"><input type="checkbox" id="noReprint"><span>禁止转载</span></label>
-              <label class="check"><input type="checkbox" id="chargingPay"><span>充电专属</span></label>
-              <label class="check"><input type="checkbox" id="interactive"><span>互动视频</span></label>
+          <div class="form-row hidden" id="humanTypeRow">
+            <label class="form-label" for="humanTypeSelect"><span class="req" id="humanReq">*</span>类型</label>
+            <div class="form-field">
+              <select id="humanTypeSelect" class="short-select"></select>
+              <p class="field-tip">新版分区（type_mode=2）：写入 <code>human_type2</code>，<code>tid</code> 默认 21</p>
             </div>
           </div>
-        </div>
 
-        <div class="form-row">
-          <label class="form-label">互动设置</label>
-          <div class="form-field">
-            <div class="check-grid">
-              <label class="check"><input type="checkbox" id="upSelectionReply"><span>精选评论</span></label>
-              <label class="check"><input type="checkbox" id="upCloseReply"><span>关闭评论</span></label>
-              <label class="check"><input type="checkbox" id="upCloseDanmu"><span>关闭弹幕</span></label>
+          <div class="form-row">
+            <label class="form-label" for="tagInput"><span class="req" id="tagReq">*</span>标签</label>
+            <div class="form-field">
+              <div class="tag-box" id="tagBox">
+                <span id="tagChips" class="tag-chips"></span>
+                <input id="tagInput" type="text" autocomplete="off" placeholder="输入标签后按回车或逗号添加">
+              </div>
+              <p class="field-tip" id="tagTip">最多 12 个标签，每个不超过 20 个字；海外投稿区标签为必填</p>
+              <div class="tag-suggest" id="tagSuggest">
+                <span class="suggest-label">推荐标签：</span>
+                <button type="button" data-tag="生活记录">生活记录</button>
+                <button type="button" data-tag="音乐">音乐</button>
+                <button type="button" data-tag="学习">学习</button>
+                <button type="button" data-tag="原创">原创</button>
+                <button type="button" data-tag="记录">记录</button>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div class="form-row">
-          <label class="form-label">音质 / 音效</label>
-          <div class="form-field">
-            <div class="check-grid">
-              <label class="check"><input type="checkbox" id="dolby"><span>杜比音效</span></label>
-              <label class="check"><input type="checkbox" id="lossless"><span>Hi-Res 无损音质</span></label>
+          <div class="form-row">
+            <label class="form-label" for="desc">简介</label>
+            <div class="form-field">
+              <div class="input-wrap">
+                <textarea id="desc" rows="4" maxlength="2000" placeholder="填写视频简介，让观众更了解你的作品"></textarea>
+                <span class="counter textarea-counter"><b id="descCount">0</b>/2000</span>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div class="form-row">
-          <label class="form-label" for="dtime">定时发布</label>
-          <div class="form-field">
-            <input id="dtime" type="datetime-local" class="short-input">
-            <p class="field-tip">留空为立即发布；定时时间需晚于当前时间 5 分钟且在 15 天以内</p>
+          <div class="form-row">
+            <label class="form-label"><span class="req">*</span>封面</label>
+            <div class="form-field">
+              <div class="cover-row">
+                <div class="cover-box" id="coverBox" role="button" tabindex="0">
+                  <img id="coverPreview" alt="" class="hidden">
+                  <div class="cover-placeholder" id="coverPlaceholder">
+                    <svg viewBox="0 0 24 24" width="26" height="26"><path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm2 11h12l-3.6-4.8-2.9 3.6-2-2.4L6 16Z" fill="currentColor"/></svg>
+                    <span>添加封面</span>
+                  </div>
+                  <input type="file" id="coverInput" accept="image/*" hidden>
+                </div>
+                <div class="cover-info">
+                  <p>建议 16:9，不超过 20MB；不上传时 B 站会自动截取视频帧。</p>
+                  <p class="field-tip" id="coverName">未选择封面</p>
+                  <button class="chip-btn hidden" id="coverRemoveBtn" type="button">移除封面</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <label class="form-label" for="dtime">定时发布</label>
+            <div class="form-field">
+              <input id="dtime" type="datetime-local" class="short-input">
+              <p class="field-tip">留空为立即发布；可选择距离当前 ≥5 分钟 / ≤15 天的时间</p>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <label class="form-label" for="uploadSeasonSelect">加入合集</label>
+            <div class="form-field">
+              <div class="inline-fields">
+                <select id="uploadSeasonSelect" class="short-select"><option value="">请选择合集</option></select>
+                <select id="uploadSectionSelect" class="short-select hidden"></select>
+                <button class="chip-btn" id="reloadSeasonsBtn" type="button">刷新合集</button>
+              </div>
+              <div id="uploadNoDisturbWrap" class="hidden" style="margin-top:8px">
+                <label class="check"><input type="checkbox" id="uploadNoDisturbance"><span>此稿件不生成更新推送（关闭「推送更新」）</span></label>
+              </div>
+              <p class="field-tip">提交后自动加入所选合集小节；<code>no_disturbance</code> 只在新建投稿时生效。</p>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <label class="form-label">商业推广</label>
+            <div class="form-field"><button class="chip-btn" id="bizBtn" type="button">增加商业推广信息</button></div>
           </div>
         </div>
 
-        <div class="form-row">
-          <label class="form-label" for="dynamic">空间动态</label>
-          <div class="form-field">
-            <input id="dynamic" type="text" maxlength="233" placeholder="发布时同步到粉丝动态（可选，最多 233 字）">
-          </div>
-        </div>
-
-        <div class="form-row">
-          <label class="form-label" for="missionId">活动 ID</label>
-          <div class="form-field">
-            <input id="missionId" type="number" min="0" step="1" class="short-input" placeholder="可选">
-            <p class="field-tip">参与投稿活动时填写活动 ID（mission_id）</p>
-          </div>
-        </div>
-      </section>
-
-      <!-- 投稿区 / 高级 -->
-      <section class="card">
-        <div class="card-title"><h2>投稿区与高级设置</h2></div>
-
-        <div class="form-row">
-          <label class="form-label" for="langSelect">投稿区语言</label>
-          <div class="form-field">
-            <select id="langSelect" class="short-select">
-              <option value="">国内版（member.bilibili.com/platform）</option>
-              <option value="en">English · 海外（/en/）</option>
-              <option value="ja">日本語 · 海外（/ja/）</option>
-              <option value="zh-Hant">繁體中文 · 海外（/zh-Hant/）</option>
-              <option value="zh-Hans">简体中文 · 海外（/zh-Hans/）</option>
-              <option value="th">ภาษาไทย（/th/）</option>
-              <option value="vi">Tiếng Việt（/vi/）</option>
-              <option value="id">Bahasa Indonesia（/id/）</option>
-              <option value="pt">Português（/pt/）</option>
-              <option value="es">Español（/es/）</option>
-              <option value="tr">Türkçe（/tr/）</option>
-              <option value="ru">Русский（/ru/）</option>
-              <option value="ar">العربية（/ar/）</option>
-              <option value="ms">Bahasa Melayu（/ms/）</option>
-            </select>
-            <p class="field-tip" id="langTip">国内投稿区需要选择分区；切换到海外投稿区后不要求分区，但标签必填，请求会附带 <code>x-bili-locale-json</code> 等参数。</p>
-          </div>
-        </div>
-
-        <div class="form-row">
-          <label class="form-label">上传参数</label>
-          <div class="form-field">
-            <div class="inline-fields">
-              <label class="inline-field">并发数
-                <input id="limitInput" type="number" min="1" max="16" value="3">
-              </label>
-              <label class="inline-field">分片大小
-                <select id="chunkSizeSelect">
-                  <option value="">服务端默认</option>
-                  <option value="4194304">4 MiB</option>
-                  <option value="10485760">10 MiB</option>
-                  <option value="20971520">20 MiB</option>
-                  <option value="41943040">40 MiB</option>
+        <!-- 更多设置 -->
+        <div class="more-wrap">
+          <button class="more-toggle" id="moreToggle" type="button">
+            <span>更多设置</span>
+            <span class="more-sub">（含声明与权益、视频元素、互动管理等）</span>
+            <svg class="chev" viewBox="0 0 16 16" width="14" height="14"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          </button>
+          <div class="more-body hidden" id="moreBody">
+            <div class="form-row">
+              <label class="form-label">权益与发布</label>
+              <div class="form-field"><div class="check-grid">
+                <label class="check"><input type="checkbox" id="isOnlySelf"><span>仅自己可见</span></label>
+                <label class="check"><input type="checkbox" id="noReprint"><span>禁止转载</span></label>
+                <label class="check"><input type="checkbox" id="chargingPay"><span>充电专属</span></label>
+                <label class="check"><input type="checkbox" id="interactive"><span>互动视频</span></label>
+              </div></div>
+            </div>
+            <div class="form-row">
+              <label class="form-label">互动管理</label>
+              <div class="form-field"><div class="check-grid">
+                <label class="check"><input type="checkbox" id="upSelectionReply"><span>精选评论</span></label>
+                <label class="check"><input type="checkbox" id="upCloseReply"><span>关闭评论</span></label>
+                <label class="check"><input type="checkbox" id="upCloseDanmu"><span>关闭弹幕</span></label>
+              </div></div>
+            </div>
+            <div class="form-row">
+              <label class="form-label">视频元素 / 音效</label>
+              <div class="form-field"><div class="check-grid">
+                <label class="check"><input type="checkbox" id="dolby"><span>杜比音效</span></label>
+                <label class="check"><input type="checkbox" id="lossless"><span>Hi-Res 无损音质</span></label>
+                <label class="check"><input type="checkbox" id="uploadDynamicVideo"><span>设置为动态视频（<code>dynamic_video</code>）</span></label>
+              </div></div>
+            </div>
+            <div class="form-row">
+              <label class="form-label" for="dynamic">空间动态</label>
+              <div class="form-field"><input id="dynamic" type="text" maxlength="233" placeholder="发布时同步到粉丝动态（可选，最多 233 字）"></div>
+            </div>
+            <div class="form-row">
+              <label class="form-label" for="missionId">活动 ID</label>
+              <div class="form-field"><input id="missionId" type="number" min="0" step="1" class="short-input" placeholder="可选"></div>
+            </div>
+            <div class="form-row">
+              <label class="form-label" for="langSelect">投稿区语言</label>
+              <div class="form-field">
+                <select id="langSelect" class="short-select">
+                  <option value="">国内版（member.bilibili.com/platform）</option>
+                  <option value="en">English · 海外（/en/）</option>
+                  <option value="ja">日本語 · 海外（/ja/）</option>
+                  <option value="zh-Hant">繁體中文 · 海外（/zh-Hant/）</option>
+                  <option value="zh-Hans">简体中文 · 海外（/zh-Hans/）</option>
+                  <option value="th">ภาษาไทย（/th/）</option>
+                  <option value="vi">Tiếng Việt（/vi/）</option>
+                  <option value="id">Bahasa Indonesia（/id/）</option>
+                  <option value="pt">Português（/pt/）</option>
+                  <option value="es">Español（/es/）</option>
+                  <option value="tr">Türkçe（/tr/）</option>
+                  <option value="ru">Русский（/ru/）</option>
+                  <option value="ar">العربية（/ar/）</option>
+                  <option value="ms">Bahasa Melayu（/ms/）</option>
                 </select>
-              </label>
+                <p class="field-tip" id="langTip">国内投稿区需选择分区；海外投稿区不要求分区，但标签必填。</p>
+              </div>
+            </div>
+            <div class="form-row">
+              <label class="form-label">上传参数</label>
+              <div class="form-field"><div class="inline-fields">
+                <label class="inline-field">并发数<input id="limitInput" type="number" min="1" max="16" value="3"></label>
+                <label class="inline-field">分片大小
+                  <select id="chunkSizeSelect">
+                    <option value="">服务端默认</option>
+                    <option value="4194304">4 MiB</option>
+                    <option value="10485760">10 MiB</option>
+                    <option value="20971520">20 MiB</option>
+                    <option value="41943040">40 MiB</option>
+                  </select>
+                </label>
+              </div></div>
+            </div>
+            <div class="form-row">
+              <label class="form-label" for="extraFields">自定义参数</label>
+              <div class="form-field">
+                <textarea id="extraFields" rows="2" class="mono" placeholder='可选，JSON 对象，如 {"watermark":{"state":1}}'></textarea>
+                <p class="field-tip">会合并进提交接口的 JSON 体（extra_fields）</p>
+              </div>
             </div>
           </div>
         </div>
 
-        <div class="form-row">
-          <label class="form-label" for="extraFields">自定义参数</label>
-          <div class="form-field">
-            <textarea id="extraFields" rows="2" class="mono" placeholder='可选，JSON 对象，如 {"watermark":{"state":1}}'></textarea>
-            <p class="field-tip">会合并进提交接口的 JSON 体（对应 biliup 的 extra_fields）</p>
+        <!-- 底部操作栏 -->
+        <div class="submit-bar">
+          <div class="gate-banner hidden" id="gateBanner" role="alert">
+            <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 2 1 21h22L12 2Zm1 15h-2v-2h2v2Zm0-4h-2V9h2v4Z" fill="currentColor"/></svg>
+            <span id="gateBannerText"></span>
           </div>
-        </div>
-      </section>
-      <!-- 合集与动态视频 -->
-      <section class="card">
-        <div class="card-title">
-          <h2>合集与动态视频</h2>
-          <span class="hint">可选；新建投稿成功后自动加入所选合集</span>
-        </div>
-        <div class="form-row">
-          <label class="form-label" for="uploadSeasonSelect">加入合集</label>
-          <div class="form-field">
-            <div class="inline-fields">
-              <select id="uploadSeasonSelect" class="short-select">
-                <option value="">不加入合集</option>
-              </select>
-              <select id="uploadSectionSelect" class="short-select hidden"></select>
-              <button class="btn-chip" id="reloadSeasonsBtn" type="button">刷新合集</button>
+          <button class="draft-btn" id="draftBtn" type="button">存草稿</button>
+          <button class="submit-btn" id="submitBtn" type="button">立即投稿</button>
+          <button class="cancel-btn hidden" id="cancelBtn" type="button">取消本次投稿</button>
+          <span class="submit-tip" id="submitTip">信息填完后，就可投稿！不需等待上传完成哦~</span>
+          <div class="job-box hidden" id="jobBox">
+            <div class="job-line"><span id="jobStage">准备上传</span><span id="jobPercent">0%</span></div>
+            <div class="bar"><div class="bar-inner" id="jobBar"></div></div>
+            <p class="job-detail" id="jobDetail"></p>
+          </div>
+          <div class="result-box hidden" id="resultBox">
+            <div class="result-head">
+              <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1.2 14.2-4-4 1.4-1.4 2.6 2.6 5.4-5.4 1.4 1.4-6.8 6.8Z" fill="currentColor"/></svg>
+              <span>投稿成功</span>
             </div>
-            <div id="uploadNoDisturbWrap" class="hidden" style="margin-top:8px">
-              <label class="check"><input type="checkbox" id="uploadNoDisturbance"><span>此稿件不生成更新推送（关闭“推送更新”）</span></label>
-            </div>
-            <p class="field-tip">提交时写入 <code>no_disturbance</code>，并在投稿成功后调用合集接口加入所选小节。</p>
+            <p id="resultText"></p>
+            <a id="resultLink" href="#" target="_blank" rel="noopener" class="link"></a>
           </div>
-        </div>
-        <div class="form-row">
-          <label class="form-label">动态视频</label>
-          <div class="form-field">
-            <label class="check" style="padding-top:8px"><input type="checkbox" id="uploadDynamicVideo"><span>设置为动态视频（<code>dynamic_video</code>）</span></label>
-            <p class="field-tip">充电专属动态小视频等场景使用；普通稿件 B 站可能忽略该字段。</p>
-          </div>
-        </div>
-      </section>
-    </div>
-
-    <!-- 侧栏 -->
-    <aside class="side-col">
-      <div class="card side-card">
-        <div class="card-title"><h2>稿件预览</h2></div>
-        <div class="preview-cover" id="previewCover">
-          <img id="previewCoverImg" alt="" class="hidden">
-          <div class="preview-cover-empty" id="previewCoverEmpty">
-            <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm2 11h12l-3.6-4.8-2.9 3.6-2-2.4L6 16Z" fill="currentColor"/></svg>
-          </div>
-        </div>
-        <h3 class="preview-title" id="previewTitle">稿件标题</h3>
-        <div class="preview-tags" id="previewTags"></div>
-        <p class="preview-desc" id="previewDesc">这里会显示视频简介…</p>
-
-        <dl class="summary">
-          <div><dt>投稿区</dt><dd id="sumLang">国内版</dd></div>
-          <div><dt>类型 / 分区</dt><dd id="sumType">未选择</dd></div>
-          <div><dt>标签</dt><dd id="sumTags">0 个</dd></div>
-          <div><dt>视频</dt><dd id="sumFiles">未选择</dd></div>
-          <div><dt>发布</dt><dd id="sumPublish">立即发布</dd></div>
-        </dl>
-
-        <div class="gate-banner hidden" id="gateBanner" role="alert">
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 2 1 21h22L12 2Zm1 15h-2v-2h2v2Zm0-4h-2V9h2v4Z" fill="currentColor"/></svg>
-          <div>
-            <b>当前账号无法投稿</b>
-            <p id="gateBannerText"></p>
-          </div>
-        </div>
-
-        <button class="btn-primary" id="submitBtn" type="button">立即投稿</button>
-        <button class="btn-ghost hidden" id="cancelBtn" type="button">取消本次投稿</button>
-
-        <div class="job-box hidden" id="jobBox">
-          <div class="job-line"><span id="jobStage">准备上传</span><span id="jobPercent">0%</span></div>
-          <div class="bar"><div class="bar-inner" id="jobBar"></div></div>
-          <p class="job-detail" id="jobDetail"></p>
-        </div>
-
-        <div class="result-box hidden" id="resultBox">
-          <div class="result-head">
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1.2 14.2-4-4 1.4-1.4 2.6 2.6 5.4-5.4 1.4 1.4-6.8 6.8Z" fill="currentColor"/></svg>
-            <span>投稿成功</span>
-          </div>
-          <p id="resultText"></p>
-          <a id="resultLink" href="#" target="_blank" rel="noopener" class="link"></a>
         </div>
       </div>
-    </aside>
-  </div>
-</section>
 
-<section id="viewManage" class="hidden">
-  <div class="page-head">
-    <h1>稿件管理</h1>
-    <p class="sub">查看已投稿件（含「投稿来自 bilibili Global」与「投稿来自哔哩哔哩」），支持预览、编辑与加入合集。</p>
-  </div>
-  <div class="card manage-bar">
-    <div class="manage-tabs" id="statusTabs">
-      <button class="mtab active" data-status="is_pubing,pubed,not_pubed" type="button">全部稿件</button>
-      <button class="mtab" data-status="is_pubing" type="button">进行中</button>
-      <button class="mtab" data-status="pubed" type="button">已发布</button>
-      <button class="mtab" data-status="not_pubed" type="button">未通过</button>
-    </div>
-    <div class="manage-filters">
-      <select id="sourceFilter" title="稿件来源">
-        <option value="">全部来源</option>
-        <option value="2">投稿来自 bilibili Global</option>
-        <option value="1">投稿来自哔哩哔哩</option>
-      </select>
-      <input id="keywordInput" type="text" placeholder="搜索稿件标题">
-      <button class="btn-chip" id="refreshArchivesBtn" type="button">刷新</button>
-    </div>
-  </div>
-  <div id="archiveList" class="archive-list"></div>
-  <div class="pager" id="archivePager"></div>
-</section>
-</main>
+      <p class="footer-note">上传视频，即表示您已阅读并同意
+        <a href="https://www.bilibili.com/protocal/licence.html" target="_blank" rel="noopener">《哔哩哔哩使用协议》</a> 与
+        <a href="https://www.bilibili.com/blackboard/activity-about.html" target="_blank" rel="noopener">《哔哩哔哩社区公约》</a>；请勿上传违规内容。</p>
+    </section>
 
-<!-- 登录 / 凭据弹窗 -->
+    <!-- 稿件管理 -->
+    <section id="viewManage" class="hidden">
+      <div class="upload-card">
+        <div class="upload-head"><h1>稿件管理</h1></div>
+        <div class="manage-bar">
+          <div class="manage-tabs" id="statusTabs">
+            <button class="mtab active" data-status="is_pubing,pubed,not_pubed" type="button">全部稿件</button>
+            <button class="mtab" data-status="is_pubing" type="button">进行中</button>
+            <button class="mtab" data-status="pubed" type="button">已发布</button>
+            <button class="mtab" data-status="not_pubed" type="button">未通过</button>
+          </div>
+          <div class="manage-filters">
+            <select id="sourceFilter" title="稿件来源">
+              <option value="">全部来源</option>
+              <option value="2">投稿来自 bilibili Global</option>
+              <option value="1">投稿来自哔哩哔哩</option>
+            </select>
+            <input id="keywordInput" type="text" placeholder="搜索稿件标题">
+            <button class="chip-btn" id="refreshArchivesBtn" type="button">刷新</button>
+          </div>
+        </div>
+        <div id="archiveList" class="archive-list"></div>
+        <div class="pager" id="archivePager"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 右侧稿件预览 -->
+  <aside class="bili-preview">
+    <div class="preview-card">
+      <h3>稿件预览</h3>
+      <div class="preview-cover" id="previewCover">
+        <img id="previewCoverImg" alt="" class="hidden">
+        <div class="preview-cover-empty" id="previewCoverEmpty">
+          <svg viewBox="0 0 24 24" width="24" height="24"><path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm2 11h12l-3.6-4.8-2.9 3.6-2-2.4L6 16Z" fill="currentColor"/></svg>
+        </div>
+      </div>
+      <h4 class="preview-title" id="previewTitle">稿件标题</h4>
+      <div class="preview-tags" id="previewTags"></div>
+      <p class="preview-desc" id="previewDesc">这里会显示视频简介…</p>
+      <dl class="summary">
+        <div><dt>投稿区</dt><dd id="sumLang">国内版</dd></div>
+        <div><dt>类型 / 分区</dt><dd id="sumType">未选择</dd></div>
+        <div><dt>标签</dt><dd id="sumTags">0 个</dd></div>
+        <div><dt>视频</dt><dd id="sumFiles">未选择</dd></div>
+        <div><dt>发布</dt><dd id="sumPublish">立即发布</dd></div>
+      </dl>
+    </div>
+  </aside>
+</div>
+
+<!-- 弹窗 -->
 <div class="modal-mask hidden" id="loginModal">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
-    <div class="modal-head">
-      <h3 id="loginTitle">登录 / 配置凭据</h3>
-      <button class="modal-close" id="loginClose" type="button" aria-label="关闭">×</button>
-    </div>
+    <div class="modal-head"><h3 id="loginTitle">登录 / 配置凭据</h3><button class="modal-close" id="loginClose" type="button" aria-label="关闭">×</button></div>
     <div class="modal-body">
       <p class="modal-text">投稿需要 <code>SESSDATA</code> 与 <code>bili_jct</code>。可以粘贴以下任意一种：</p>
       <ul class="modal-list">
         <li>浏览器开发者工具里复制 <code>member.bilibili.com</code> 请求的 Cookie 请求头；</li>
-        <li><code>biliup login</code> 生成的 <code>cookies.json</code> 文件路径；</li>
+        <li><code>biliup login</code> 生成的 <code>cookies.json</code> 绝对路径；</li>
         <li><code>{"SESSDATA":"...","bili_jct":"..."}</code> 形式的 JSON。</li>
       </ul>
       <textarea id="cookieText" rows="4" class="mono" placeholder="SESSDATA=...; bili_jct=...   或   /path/to/cookies.json"></textarea>
       <p class="modal-error hidden" id="loginError"></p>
     </div>
-    <div class="modal-foot">
-      <button class="btn-ghost" id="loginCancel" type="button">取消</button>
-      <button class="btn-primary small" id="loginSave" type="button">保存并验证</button>
-    </div>
+    <div class="modal-foot"><button class="btn-ghost" id="loginCancel" type="button">取消</button><button class="submit-btn small" id="loginSave" type="button">保存并验证</button></div>
   </div>
 </div>
 
-<!-- 编辑稿件弹窗 -->
 <div class="modal-mask hidden" id="editModal">
   <div class="modal edit-modal" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
-    <div class="modal-head">
-      <h3 id="editModalTitle">编辑稿件 <span class="edit-bvid" id="editBvid"></span></h3>
-      <button class="modal-close" id="editClose" type="button" aria-label="关闭">×</button>
-    </div>
+    <div class="modal-head"><h3 id="editModalTitle">编辑稿件 <span class="edit-bvid" id="editBvid"></span></h3><button class="modal-close" id="editClose" type="button" aria-label="关闭">×</button></div>
     <div class="modal-body edit-body">
       <p class="modal-text" id="editTitleInfo"></p>
       <div class="edit-grid">
         <div class="edit-col">
-          <div class="efield">
-            <label>封面</label>
+          <div class="efield"><label>封面</label>
             <div class="cover-box edit-cover" id="editCoverBox" role="button" tabindex="0">
               <img id="editCoverImg" class="hidden" alt="" referrerpolicy="no-referrer">
               <div class="cover-placeholder" id="editCoverPlaceholder"><span>点击更换封面</span></div>
@@ -456,88 +481,52 @@
             </div>
             <p class="field-tip" id="editCoverTip">不选择则保持原封面</p>
           </div>
-          <div class="efield">
-            <label for="editTitle">标题 <span class="req">*</span></label>
-            <input id="editTitle" type="text" maxlength="80">
-          </div>
-          <div class="efield">
-            <label for="editDesc">简介</label>
-            <textarea id="editDesc" rows="4" maxlength="2000"></textarea>
-          </div>
-          <div class="efield">
-            <label for="editTag">标签 <span class="req">*</span></label>
-            <input id="editTag" type="text" placeholder="逗号分隔，最多 12 个">
-            <p class="field-tip">多个标签用逗号分隔，每个不超过 20 个字</p>
-          </div>
+          <div class="efield"><label for="editTitle">标题 <span class="req">*</span></label><input id="editTitle" type="text" maxlength="80"></div>
+          <div class="efield"><label for="editDesc">简介</label><textarea id="editDesc" rows="4" maxlength="2000"></textarea></div>
+          <div class="efield"><label for="editTag">标签 <span class="req">*</span></label><input id="editTag" type="text" placeholder="逗号分隔，最多 12 个"><p class="field-tip">多个标签用逗号分隔，每个不超过 20 个字</p></div>
         </div>
         <div class="edit-col">
-          <div class="efield" id="editHumanTypeField">
-            <label for="editHumanType">类型（新版分区 human_type2）</label>
-            <select id="editHumanType"></select>
-            <p class="field-tip" id="editHumanTypeTip">账号使用 type_mode=2 时按类型提交</p>
-          </div>
-          <div class="efield">
-            <label>版权与来源</label>
+          <div class="efield" id="editHumanTypeField"><label for="editHumanType">类型（新版分区 human_type2）</label><select id="editHumanType"></select><p class="field-tip" id="editHumanTypeTip">账号使用 type_mode=2 时按类型提交</p></div>
+          <div class="efield"><label>版权与来源</label>
             <div class="radio-row">
               <label class="radio-pill"><input type="radio" name="editCopyright" value="1"><span>自制</span></label>
               <label class="radio-pill"><input type="radio" name="editCopyright" value="2"><span>转载</span></label>
             </div>
             <input id="editSource" type="text" placeholder="转载来源（转载必填）" style="margin-top:8px">
           </div>
-          <div class="efield">
-            <label for="editDynamic">空间动态</label>
-            <input id="editDynamic" type="text" maxlength="233" placeholder="可选，最多 233 字">
-          </div>
-          <div class="efield">
-            <label>其他设置</label>
+          <div class="efield"><label for="editDynamic">空间动态</label><input id="editDynamic" type="text" maxlength="233" placeholder="可选，最多 233 字"></div>
+          <div class="efield"><label>其他设置</label>
             <div class="check-grid">
               <label class="check"><input type="checkbox" id="editOnlySelf"><span>仅自己可见</span></label>
               <label class="check"><input type="checkbox" id="editNoReprint"><span>禁止转载</span></label>
             </div>
           </div>
-          <div class="efield">
-            <label>合集与动态</label>
+          <div class="efield"><label>合集与动态</label>
             <div class="check-grid">
               <label class="check"><input type="checkbox" id="editNoDisturbance"><span>不生成更新推送</span></label>
               <label class="check"><input type="checkbox" id="editDynamicVideo"><span>设置为动态视频</span></label>
             </div>
-            <p class="field-tip">「不生成更新推送」对应 <code>no_disturbance</code>；「设置为动态视频」对应 <code>dynamic_video</code>。B 站编辑接口对这两项可能不生效（实测非充电稿件会被忽略）。</p>
+            <p class="field-tip">B 站编辑接口对这两项可能不生效（实测非充电稿件会被忽略）。</p>
           </div>
         </div>
       </div>
       <p class="edit-note">保存修改后稿件会重新进入审核，且 B 站对编辑频率有限制（连续编辑可能返回 21540）。加入合集使用独立接口，不会触发重新审核。</p>
     </div>
-    <div class="modal-foot">
-      <button class="btn-ghost" id="editCancel" type="button">取消</button>
-      <button class="btn-primary small" id="editSave" type="button">保存修改</button>
-    </div>
+    <div class="modal-foot"><button class="btn-ghost" id="editCancel" type="button">取消</button><button class="submit-btn small" id="editSave" type="button">保存修改</button></div>
   </div>
 </div>
 
-<!-- 加入合集弹窗 -->
 <div class="modal-mask hidden" id="seasonModal">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="seasonModalTitle">
-    <div class="modal-head">
-      <h3 id="seasonModalTitle">加入合集</h3>
-      <button class="modal-close" id="seasonClose" type="button" aria-label="关闭">×</button>
-    </div>
+    <div class="modal-head"><h3 id="seasonModalTitle">加入合集</h3><button class="modal-close" id="seasonClose" type="button" aria-label="关闭">×</button></div>
     <div class="modal-body">
       <p class="modal-text" id="seasonArchiveTitle"></p>
-      <div class="efield">
-        <label for="seasonSelect">选择合集</label>
-        <select id="seasonSelect"></select>
-      </div>
-      <div class="efield hidden" id="seasonSectionField">
-        <label for="sectionSelect">选择小节</label>
-        <select id="sectionSelect"></select>
-      </div>
-      <p class="field-tip" id="seasonHint">已有稿件的「加入合集」由独立接口完成；B 站不提供已有稿件的「推送更新」开关（该开关只在新建投稿时可选）。</p>
+      <div class="efield"><label for="seasonSelect">选择合集</label><select id="seasonSelect"></select></div>
+      <div class="efield hidden" id="seasonSectionField"><label for="sectionSelect">选择小节</label><select id="sectionSelect"></select></div>
+      <p class="field-tip" id="seasonHint">已有稿件的「加入合集」由独立接口完成；「推送更新」开关只在新建投稿时可选。</p>
       <p class="modal-error hidden" id="seasonError"></p>
     </div>
-    <div class="modal-foot">
-      <button class="btn-ghost" id="seasonCancel" type="button">取消</button>
-      <button class="btn-primary small" id="seasonConfirm" type="button">确定加入</button>
-    </div>
+    <div class="modal-foot"><button class="btn-ghost" id="seasonCancel" type="button">取消</button><button class="submit-btn small" id="seasonConfirm" type="button">确定加入</button></div>
   </div>
 </div>
 

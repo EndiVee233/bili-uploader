@@ -290,7 +290,7 @@
   function renderFiles() {
     const wrap = $('fileList');
     if (!S.files.length) {
-      wrap.innerHTML = '<div class="file-empty">还没有添加视频。选择一个或多个视频文件后会立即上传到本机服务暂存，投稿时再传到 B 站。</div>';
+      wrap.innerHTML = '<div class="file-empty">还没有添加视频。点击「添加视频」从本机选择，支持一次多选作为分 P；文件不会复制到浏览器，投稿时服务端直接从本机读取。</div>';
       $('sumFiles').textContent = '未选择';
       updatePreview();
       return;
@@ -369,21 +369,37 @@
     xhr.send(file);
   }
 
-  async function addLocalPath() {
-    const path = window.prompt('请输入视频在本机的绝对路径（服务与文件需在同一台电脑）：');
-    if (path === null) return;
-    const p = path.trim().replace(/^"|"$/g, '');
-    if (!p) return;
-    const res = await api('/api/local_video', { path: p });
-    if (!res.ok) { toast(res.error || '添加失败', 'error'); return; }
-    const item = {
-      key: newKey(), name: res.name, size: res.size, title: '', mode: 'local',
-      state: 'ready', progress: 100, token: res.token,
-    };
-    S.files.push(item);
+  // 通过服务端弹出 Windows 原生文件选择框，拿到本机绝对路径后直接注册（不经浏览器中转）
+  async function pickNativeFiles() {
+    let res;
+    try {
+      res = await api('/api/pick-files', { kind: 'video', multi: true });
+    } catch (e) {
+      toast('调起文件选择框失败：' + (e.message || e), 'error');
+      return;
+    }
+    if (!res.ok) { toast(res.error || '选择文件失败', 'error'); return; }
+    const files = res.files || [];
+    if (!files.length) {
+      if (!res.cancelled) toast('未选择文件', 'error');
+      return;
+    }
+    let added = 0;
+    for (const f of files) {
+      const reg = await api('/api/local_video', { path: f.path });
+      if (!reg.ok) { toast('添加失败：' + f.name + '（' + (reg.error || '') + '）', 'error'); continue; }
+      S.files.push({
+        key: newKey(), name: reg.name, size: reg.size, title: '', mode: 'local',
+        state: 'ready', progress: 100, token: reg.token,
+      });
+      added++;
+    }
     renderFiles();
-    toast('已添加本机文件：' + res.name, 'ok');
+    if (added) toast('已从本机添加 ' + added + ' 个视频', 'ok');
   }
+
+  // 兼容旧入口
+  async function addLocalPath() { return pickNativeFiles(); }
 
   function removeFile(key) {
     const idx = S.files.findIndex((f) => f.key === key);
@@ -414,6 +430,30 @@
       $('previewCoverEmpty').classList.add('hidden');
     };
     reader.readAsDataURL(file);
+  }
+
+  // 通过服务端原生图片选择框选择封面（不经浏览器中转）
+  async function pickNativeCover() {
+    let res;
+    try {
+      res = await api('/api/pick-cover', {});
+    } catch (e) {
+      toast('调起图片选择框失败：' + (e.message || e), 'error');
+      return;
+    }
+    if (!res.ok) { toast(res.error || '选择封面失败', 'error'); return; }
+    if (res.cancelled) return;
+    S.coverData = res.data_url;
+    S.coverName = res.name;
+    $('coverPreview').src = res.data_url;
+    $('coverPreview').classList.remove('hidden');
+    $('coverPlaceholder').classList.add('hidden');
+    $('coverName').textContent = '已选择：' + res.name + '（' + formatSize(res.size) + '）';
+    $('coverRemoveBtn').classList.remove('hidden');
+    const pc = $('previewCoverImg');
+    pc.src = res.data_url;
+    pc.classList.remove('hidden');
+    $('previewCoverEmpty').classList.add('hidden');
   }
 
   function clearCover() {
@@ -689,24 +729,23 @@
       if (res.ok) { toast('已退出并清除凭据'); refreshStatus(); loadPre(); }
     });
 
-    // 上传区
+    // 上传区：点击「添加视频」/「添加分P」弹原生文件选择框，从本机路径直接注册，不经浏览器中转
+    $('addVideoBtn').addEventListener('click', pickNativeFiles);
+    $('addPartBtn').addEventListener('click', pickNativeFiles);
+    $('publishBtn').addEventListener('click', () => { location.hash = 'upload'; pickNativeFiles(); });
+    $('addLocalBtn').addEventListener('click', pickNativeFiles);
+    // 拖放本机文件：仍走原生对话框（浏览器拿不到完整路径，无法直接读取）
     const dz = $('dropzone');
-    const fileInput = $('fileInput');
-    dz.addEventListener('click', () => fileInput.click());
-    dz.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); }
-    });
-    fileInput.addEventListener('change', () => { addBrowserFiles(fileInput.files); fileInput.value = ''; });
     ['dragenter', 'dragover'].forEach((ev) => dz.addEventListener(ev, (e) => {
       e.preventDefault(); e.stopPropagation(); dz.classList.add('dragover');
     }));
     ['dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, (e) => {
       e.preventDefault(); e.stopPropagation(); dz.classList.remove('dragover');
     }));
-    dz.addEventListener('drop', (e) => {
-      if (e.dataTransfer && e.dataTransfer.files) addBrowserFiles(e.dataTransfer.files);
+    dz.addEventListener('drop', () => {
+      toast('请点击「添加视频」从本机选择文件', 'ok');
+      pickNativeFiles();
     });
-    $('addLocalBtn').addEventListener('click', addLocalPath);
     $('fileList').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-remove-key]');
       if (btn) removeFile(btn.getAttribute('data-remove-key'));
@@ -775,9 +814,9 @@
     });
 
     // 封面
-    $('coverBox').addEventListener('click', () => $('coverInput').click());
+    $('coverBox').addEventListener('click', pickNativeCover);
     $('coverBox').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('coverInput').click(); }
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickNativeCover(); }
     });
     $('coverInput').addEventListener('change', () => onCoverPicked($('coverInput').files[0]));
     $('coverRemoveBtn').addEventListener('click', (e) => { e.stopPropagation(); clearCover(); });
@@ -818,6 +857,31 @@
     // 提交
     $('submitBtn').addEventListener('click', submit);
     $('cancelBtn').addEventListener('click', cancelJob);
+
+    // 创作中心外壳按钮
+    $('moreToggle').addEventListener('click', () => {
+      const open = $('moreBody').classList.toggle('hidden') === false;
+      $('moreToggle').classList.toggle('open', open);
+    });
+    $('tagSuggest').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-tag]');
+      if (btn) addTags(btn.getAttribute('data-tag'));
+    });
+    $('draftBtn').addEventListener('click', () => toast('草稿功能由本工具暂未实现，请先填写后投稿', 'error'));
+    $('bizBtn').addEventListener('click', () => toast('商业推广信息可在「自定义参数」中填写', 'ok'));
+    $('batchBtn').addEventListener('click', () => toast('批量操作：可一次选择多个视频作为分P', 'ok'));
+    $('addSeasonTopBtn').addEventListener('click', () => {
+      $('uploadSeasonSelect').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      $('uploadSeasonSelect').focus();
+    });
+    $('aiFillBtn').addEventListener('click', () => {
+      if (!S.files.length) { toast('请先添加视频，再使用小B帮你填', 'error'); return; }
+      const first = S.files[0];
+      if (!$('title').value) { $('title').value = first.name.replace(/\.[^.]+$/, ''); }
+      updateCounters(); updatePreview();
+      toast('已根据文件名填入标题，可继续修改', 'ok');
+    });
+    $('msgBtn').addEventListener('click', () => toast('消息中心未接入（本工具仅投稿）', 'ok'));
 
     // 导航：视频投稿 / 稿件管理
     $('navUpload').addEventListener('click', (e) => { e.preventDefault(); switchView('upload'); });

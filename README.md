@@ -1,9 +1,14 @@
 # bili-uploader
 
-仿 bilibili 创作中心「视频投稿」页的本地 Web 投稿器，基于 Python 标准库（无第三方依赖）。
+高仿 bilibili 创作中心「视频投稿」页的本地 Web 投稿器，基于 Python 标准库（无第三方依赖）。
+界面按真实创作中心复刻：浅蓝顶栏 + 粉色 logo、左侧导航、视频投稿标签页、发布视频表单、右侧稿件预览。
 
 支持国内投稿区与英文等海外投稿区（`/en/platform/upload/video/frame`）、多 P 上传、封面、定时发布、
 稿件管理 / 编辑 / 加入合集，以及 B 站投稿链路的完整本地实现（选线 → preupload → UPOS 分片上传 → 封面 → add/v3）。
+
+**视频与封面都通过 Windows 原生文件选择框从本机选取**，不经过浏览器中转：点击「添加视频」弹出系统对话框
+（可多选作为分 P），服务端直接读取本机绝对路径上传；「添加封面」同理。原生对话框由 `ctypes` 调用
+`comdlg32.GetOpenFileNameW` 实现，无需 tkinter / PowerShell。
 
 - 详细使用说明见 [README.md](README.md)
 - B 站海外投稿接口逆向与实测记录见 [docs/](docs/)
