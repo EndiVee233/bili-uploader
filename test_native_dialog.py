@@ -2,6 +2,9 @@ import unittest
 
 import native_dialog as nd
 
+if nd.IS_WINDOWS:
+    import ctypes
+
 
 class NativeDialogTests(unittest.TestCase):
     def test_windows_available(self):
@@ -23,6 +26,19 @@ class NativeDialogTests(unittest.TestCase):
 
     def test_parse_empty(self):
         self.assertEqual(nd._parse_multi(""), [])
+
+    @unittest.skipUnless(nd.IS_WINDOWS, "Windows only")
+    def test_openfilename_struct_accepts_buffer(self):
+        """回归：lpstrFile 必须是 c_void_p + cast，否则赋值 c_wchar_Array 会报类型错误。"""
+        buf = ctypes.create_unicode_buffer(65536)
+        ofn = nd.OPENFILENAMEW()
+        ofn.lStructSize = ctypes.sizeof(nd.OPENFILENAMEW)
+        ofn.lpstrFilter = nd._filter_string(nd.VIDEO_EXT, "视频文件")
+        ofn.lpstrFile = ctypes.cast(buf, ctypes.c_void_p)
+        ofn.nMaxFile = len(buf)
+        ofn.Flags = nd.OFN_EXPLORER | nd.OFN_FILEMUSTEXIST | nd.OFN_ALLOWMULTISELECT
+        self.assertTrue(ofn.lpstrFile)
+        self.assertEqual(ofn.lStructSize, 152)
 
     def test_video_and_image_extensions(self):
         self.assertIn(".mp4", nd.VIDEO_EXT)

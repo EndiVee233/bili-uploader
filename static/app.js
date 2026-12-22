@@ -2,7 +2,11 @@
 (function () {
   'use strict';
 
-  const $ = (id) => document.getElementById(id);
+  // 极简 UI 中移除了部分装饰元素；缺失 id 返回一个隐藏占位节点，避免 null 报错
+  const _stubs = {};
+  const $ = (id) => document.getElementById(id) || (_stubs[id] ||= Object.assign(
+    document.createElement('div'), { className: 'hidden' }
+  ));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
   ));
@@ -743,7 +747,14 @@
       e.preventDefault(); e.stopPropagation(); dz.classList.remove('dragover');
     }));
     dz.addEventListener('drop', () => {
-      toast('请点击「添加视频」从本机选择文件', 'ok');
+      // 浏览器出于安全限制拿不到拖入文件的完整路径，只能由系统对话框重新选择一次
+      const tip = $('videoTip');
+      tip.textContent = '浏览器无法读取拖入文件的本机路径，已为你打开系统文件选择框，请选中刚才的视频即可（可多选）。';
+      tip.classList.add('warn');
+      setTimeout(() => {
+        tip.textContent = '点击「添加视频」从本机选择（可多选作为分 P）；也可把视频文件拖到此处';
+        tip.classList.remove('warn');
+      }, 6000);
       pickNativeFiles();
     });
     $('fileList').addEventListener('click', (e) => {

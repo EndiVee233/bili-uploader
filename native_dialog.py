@@ -24,9 +24,9 @@ if IS_WINDOWS:
             ("lpstrCustomFilter", wintypes.LPWSTR),
             ("nMaxCustFilter", wintypes.DWORD),
             ("nFilterIndex", wintypes.DWORD),
-            ("lpstrFile", wintypes.LPWSTR),
+            ("lpstrFile", ctypes.c_void_p),
             ("nMaxFile", wintypes.DWORD),
-            ("lpstrFileTitle", wintypes.LPWSTR),
+            ("lpstrFileTitle", ctypes.c_void_p),
             ("nMaxFileTitle", wintypes.DWORD),
             ("lpstrInitialDir", wintypes.LPCWSTR),
             ("lpstrTitle", wintypes.LPCWSTR),
@@ -88,7 +88,7 @@ def pick_files(kind: str = "video", multiselect: bool = True,
     ofn.lStructSize = ctypes.sizeof(OPENFILENAMEW)
     ofn.hwndOwner = None
     ofn.lpstrFilter = _filter_string(exts, label)
-    ofn.lpstrFile = buffer
+    ofn.lpstrFile = ctypes.cast(buffer, ctypes.c_void_p)
     ofn.nMaxFile = len(buffer)
     ofn.lpstrFileTitle = None
     ofn.nMaxFileTitle = 0
