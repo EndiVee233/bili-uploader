@@ -7,5 +7,5 @@ if exist "Y:\Program Files\Python31210\python.exe" (
   set "PY=python"
 )
 echo Starting bili-uploader from %CD% ...
-%PY% app.py
+"%PY%" app.py
 if errorlevel 1 pause
