@@ -39,13 +39,15 @@ python app.py --cookies ../biliup/cookies.json
 python app.py --mock
 ```
 
-启动后如果没有可用凭据，页面会自动弹出「登录 / 配置凭据」：
+启动后如果没有可用凭据，页面会自动弹出「登录 bilibili」弹窗，默认**扫码登录**：
 
-- 粘贴浏览器开发者工具里 `member.bilibili.com` 请求的 Cookie 请求头（需含 `SESSDATA`、`bili_jct`）；
-- 或填 `biliup login` 生成的 `cookies.json` 绝对路径；
-- 或 `{"SESSDATA":"...","bili_jct":"..."}` 形式的 JSON。
+- 用哔哩哔哩 App 扫一扫并确认，后端通过 `passport.bilibili.com/x/passport-login/web/qrcode/generate` 与
+  `/poll` 轮询，成功后从 `Set-Cookie` 提取 `SESSDATA` / `bili_jct` 等，写入 `session_cookies.json`；
+- 也可切到「粘贴 Cookie」：粘贴浏览器开发者工具里 `member.bilibili.com` 请求的 Cookie 请求头、
+  `biliup login` 生成的 `cookies.json` 绝对路径，或 `{"SESSDATA":"...","bili_jct":"..."}` JSON。
 
-保存时会调用 `api.bilibili.com/x/web-interface/nav` 校验，成功后写入 `session_cookies.json`（下次自动加载）。
+凭据持久保存，下次启动自动加载；后台每 10 分钟调一次 `nav` 保活并检测失效，页面每 60 秒巡检登录态，
+一旦被 B 站作废会自动清除旧凭据并弹出扫码框。
 
 > `--mock` 演示模式**不读取也不校验任何 Cookie**（账号固定为模拟的「示例UP主」）：此时右上角显示
 > 「演示模式（不校验登录）」，点它只会弹出提示，不会打开登录弹窗。要切真实账号，去掉 `--mock` 重新启动即可，
@@ -131,6 +133,8 @@ POST /x2/creative/web/season/section/episodes/add          把稿件加入合集
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/api/status` | 登录状态（`nav`）与账号信息 |
+| POST | `/api/login/qrcode` | 申请登录二维码（`url` + `qrcode_key`） |
+| GET | `/api/login/qrcode/poll?key=…` | 轮询扫码状态，成功时保存新 Cookie |
 | POST | `/api/cookies` | 校验并保存 Cookie（支持 Cookie 头 / JSON / 文件路径） |
 | POST | `/api/logout` | 清除凭据 |
 | GET | `/api/pre?lang=en` | 代理 `archive/pre`，归一化成 `[{id,name,children:[{id,name,descr}]}]` |
@@ -193,5 +197,5 @@ Cookie 三种格式解析、提交 payload 组装、封面 MIME 嗅探；
   （错误信息会原样显示在进度框和 toast 中）。
 - 仅供本机使用：服务默认只监听 `127.0.0.1`，API 没有鉴权，**不要绑到公网地址**；原生文件选择框在服务端（本机）弹出并读取本机文件，也依赖这一点。
 - 原生文件选择框依赖 Windows（`comdlg32`）；非 Windows 环境下 `/api/pick-files` 会返回错误提示。
-- 不做扫码 / 密码登录，需要自备 Cookie；`session_cookies.json` 明文保存凭据，请注意保管。
+- 支持扫码登录（推荐）与粘贴 Cookie；`session_cookies.json` 明文保存凭据，请注意保管。
 - 每次提交一个稿件（多文件即多 P）；编辑已有稿件、草稿、字幕、合集等不在本 UI 范围内（biliup 仍提供对应 CLI）。

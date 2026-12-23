@@ -565,7 +565,10 @@ class Handler(BaseHTTPRequestHandler):
             return {}
         if length > limit:
             raise ApiError("请求体过大", 413)
-        raw = self.rfile.read(length)
+        raw = getattr(self, "_body_cache", None)
+        if raw is None:
+            raw = self.rfile.read(length)
+            self._body_cache = raw
         try:
             data = json.loads(raw.decode("utf-8"))
         except Exception:  # noqa: BLE001
@@ -598,6 +601,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self._serve_static(path[len("/static/"):])
             if path == "/api/status":
                 return self._json({"ok": True, **status_payload()})
+            if path == "/api/login/qrcode/poll":
+                key = (query.get("key") or [""])[0]
+                if not key:
+                    raise ApiError("缺少 qrcode_key")
+                res = BiliClient({}, timeout=20).qrcode_poll(key)
+                if res["status"] == "success" and not STATE["mock"]:
+                    STATE["cookies"] = res["cookies"]
+                    STATE["source"] = "扫码登录"
+                    save_session_cookies()
+                    res["status_info"] = status_payload()
+                return self._json({"ok": True, **res})
             if path == "/api/pre":
                 lang = (query.get("lang") or [None])[0]
                 client = make_client()
@@ -687,7 +701,18 @@ class Handler(BaseHTTPRequestHandler):
         parsed = parse.urlparse(self.path)
         path = parsed.path
         query = parse.parse_qs(parsed.query)
+        # 统一先消费请求体，避免未读 body 残留在 keep-alive 连接中污染下一个请求行
+        self._body_cache = None
+        if path != "/api/upload_video":
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > 0:
+                self._body_cache = self.rfile.read(length)
         try:
+            if path == "/api/login/qrcode":
+                if STATE["mock"]:
+                    return self._error("演示模式无需登录")
+                data = BiliClient({}, timeout=20).qrcode_generate()
+                return self._json({"ok": True, "url": data["url"], "qrcode_key": data["qrcode_key"]})
             if path == "/api/cookies":
                 body = self._read_json()
                 text = body.get("text") or ""
@@ -790,6 +815,12 @@ class Handler(BaseHTTPRequestHandler):
                                    "size": os.path.getsize(raw_path)})
             if path == "/api/submit":
                 body = self._read_json()
+                if not STATE["mock"]:
+                    if not cookies_valid(STATE["cookies"]):
+                        raise ApiError("尚未登录，请在右上角粘贴有效 Cookie", 401)
+                    check = make_client().nav()
+                    if not check.get("logged_in"):
+                        raise ApiError("登录态已失效（Cookie 被 B 站作废），请在右上角重新登录", 401)
                 meta, files, cover_bytes, limit, chunk_size = validate_submit(body)
                 job_id = start_job(meta, files, cover_bytes, limit, chunk_size)
                 return self._json({"ok": True, "job_id": job_id})
@@ -860,6 +891,26 @@ class Handler(BaseHTTPRequestHandler):
         self.do_GET()
 
 
+def keepalive_loop(stop_event: threading.Event):
+    """每 10 分钟访问一次 nav，维持会话活跃并检测凭据是否失效。"""
+    while not stop_event.wait(600):
+        if STATE["mock"] or not cookies_valid(STATE["cookies"]):
+            continue
+        try:
+            info = BiliClient(STATE["cookies"], timeout=20).nav()
+            if not info.get("logged_in"):
+                with LOCK:
+                    STATE["cookies"] = {}
+                    STATE["source"] = ""
+                try:
+                    os.remove(SESSION_FILE)
+                except OSError:
+                    pass
+                print("[keepalive] 登录态已失效，已清除旧凭据，等待扫码重新登录", flush=True)
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def main():
     parser = argparse.ArgumentParser(description="bilibili 投稿器 Web 版")
     parser.add_argument("--host", default="127.0.0.1")
@@ -893,11 +944,14 @@ def main():
         print("尚未登录：打开页面后在右上角粘贴 Cookie 或 cookies.json 路径。", flush=True)
     if not args.no_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+    stop_keepalive = threading.Event()
+    threading.Thread(target=keepalive_loop, args=(stop_keepalive,), daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         print("\n已停止")
     finally:
+        stop_keepalive.set()
         server.server_close()
 
 

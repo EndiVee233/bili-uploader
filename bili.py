@@ -435,6 +435,21 @@ class BiliClient:
         timeout: float | None = None,
         with_cookie: bool = True,
     ) -> tuple[int, bytes]:
+        status, content, _ = self.request_full(
+            method, url, body=body, headers=headers, timeout=timeout, with_cookie=with_cookie
+        )
+        return status, content
+
+    def request_full(
+        self,
+        method: str,
+        url: str,
+        *,
+        body=None,
+        headers: dict | None = None,
+        timeout: float | None = None,
+        with_cookie: bool = True,
+    ) -> tuple[int, bytes, object]:
         data = None
         if body is not None:
             if isinstance(body, (bytes, bytearray)):
@@ -453,23 +468,79 @@ class BiliClient:
         ctx = self._ssl if url.startswith("https://") else None
         try:
             with request.urlopen(req, timeout=timeout or self.timeout, context=ctx) as resp:
-                return resp.status, resp.read()
+                return resp.status, resp.read(), resp.headers
         except error.HTTPError as exc:
             try:
                 content = exc.read()
             except Exception:
                 content = b""
-            return exc.code, content
+            return exc.code, content, exc.headers
 
     def _json(self, method: str, url: str, **kwargs):
         status, content = self.request(method, url, **kwargs)
+        text = content.decode("utf-8", "replace")
         try:
-            data = json.loads(content.decode("utf-8", "replace"))
+            data = json.loads(text)
         except json.JSONDecodeError:
+            if status == 403 and "<html" in text.lower():
+                raise BiliError(
+                    "B 站返回 403 拦截页：登录态已失效或触发风控，请在右上角重新粘贴有效 Cookie 后重试",
+                    403,
+                )
             raise BiliError("接口返回非 JSON（HTTP %s）：%s" % (status, content[:120]))
         if status >= 400:
             raise BiliError("接口 HTTP %s" % status)
         return data
+
+    # ---- 扫码登录 ----
+    def qrcode_generate(self) -> dict:
+        """向 B 站申请登录二维码，返回 {"url": ..., "qrcode_key": ...}。"""
+        data = self._json("GET", "https://passport.bilibili.com/x/passport-login/web/qrcode/generate")
+        if data.get("code") != 0 or not (data.get("data") or {}).get("qrcode_key"):
+            raise BiliError("获取登录二维码失败：%s" % (data.get("message") or data))
+        return data["data"]
+
+    def qrcode_poll(self, qrcode_key: str) -> dict:
+        """轮询扫码状态。成功时从 Set-Cookie 提取新凭据写入 cookies。
+
+        返回 {"status": "wait"|"scanned"|"expired"|"success", "message": ..., "cookies": {...}}
+        """
+        url = _with_query("https://passport.bilibili.com/x/passport-login/web/qrcode/poll",
+                          {"qrcode_key": qrcode_key})
+        status, content, headers = self.request_full("GET", url, with_cookie=False)
+        try:
+            data = json.loads(content.decode("utf-8", "replace"))
+        except json.JSONDecodeError:
+            raise BiliError("扫码轮询返回非 JSON（HTTP %s）" % status)
+        item = data.get("data") or {}
+        code = item.get("code")
+        if code == 86101:
+            return {"status": "wait", "message": "请使用哔哩哔哩 App 扫码"}
+        if code == 86090:
+            return {"status": "scanned", "message": "已扫码，请在手机上确认登录"}
+        if code == 86038:
+            return {"status": "expired", "message": "二维码已过期，请刷新"}
+        if code != 0:
+            return {"status": "wait", "message": item.get("message") or "等待扫码"}
+
+        # 登录成功：从 Set-Cookie 提取 SESSDATA / bili_jct / DedeUserID 等
+        got: dict[str, str] = {}
+        raw_cookies = []
+        if headers is not None:
+            raw_cookies = headers.get_all("Set-Cookie") or []
+        for raw in raw_cookies:
+            pair = raw.split(";", 1)[0].strip()
+            if "=" in pair:
+                k, v = pair.split("=", 1)
+                got[k.strip()] = v.strip()
+        if not got.get("SESSDATA") or not got.get("bili_jct"):
+            raise BiliError("扫码成功但未获取到完整 Cookie，请稍后重试")
+        # 合并设备指纹等非登录 cookie，沿用旧值有助于降低风控
+        merged = {**self.cookies, **got}
+        self.cookies = merged
+        self.csrf = got.get("bili_jct", "")
+        return {"status": "success", "message": "登录成功", "cookies": merged,
+                "redirect": item.get("url") or ""}
 
     # ---- 账号 / 分区 ----
     def nav(self) -> dict:

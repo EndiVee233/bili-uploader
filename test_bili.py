@@ -488,5 +488,57 @@ class EditAndSeasonPayloadTests(unittest.TestCase):
             bili.MockBiliClient._mock_state = None
 
 
+class QrLoginTests(unittest.TestCase):
+    def test_qrcode_poll_states(self):
+        class FakeHeaders:
+            def __init__(self, cookies=None):
+                self._cookies = cookies or []
+
+            def get_all(self, name):
+                return self._cookies if name.lower() == "set-cookie" else []
+
+        c = BiliClient({})
+        cases = [
+            (86101, "wait"), (86090, "scanned"), (86038, "expired"),
+        ]
+        for code, expected in cases:
+            c.request_full = lambda *a, _c=code, **kw: (
+                200, json.dumps({"code": 0, "data": {"code": _c, "message": "m"}}).encode(), FakeHeaders()
+            )
+            self.assertEqual(c.qrcode_poll("key")["status"], expected)
+
+        # 成功：从 Set-Cookie 提取登录凭据
+        c.request_full = lambda *a, **kw: (
+            200, json.dumps({"code": 0, "data": {"code": 0, "url": "https://ok"}}).encode(),
+            FakeHeaders(["SESSDATA=abc; Path=/; HttpOnly", "bili_jct=tok123; Path=/",
+                         "DedeUserID=42; Path=/"]),
+        )
+        res = c.qrcode_poll("key")
+        self.assertEqual(res["status"], "success")
+        self.assertEqual(res["cookies"]["SESSDATA"], "abc")
+        self.assertEqual(res["cookies"]["bili_jct"], "tok123")
+        self.assertEqual(c.csrf, "tok123")
+
+    def test_qrcode_poll_missing_cookie_raises(self):
+        class FakeHeaders:
+            def get_all(self, name):
+                return []
+
+        c = BiliClient({})
+        c.request_full = lambda *a, **kw: (
+            200, json.dumps({"code": 0, "data": {"code": 0}}).encode(), FakeHeaders()
+        )
+        with self.assertRaises(bili.BiliError):
+            c.qrcode_poll("key")
+
+    def test_json_403_html_is_friendly(self):
+        c = BiliClient({})
+        c.request = lambda *a, **kw: (403, b'<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01"><html>err</html>')
+        with self.assertRaises(bili.BiliError) as ctx:
+            c._json("GET", "https://member.bilibili.com/preupload")
+        self.assertIn("403", ctx.exception.message)
+        self.assertIn("Cookie", ctx.exception.message)
+
+
 if __name__ == "__main__":
     unittest.main()

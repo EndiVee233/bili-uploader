@@ -63,7 +63,7 @@
     }
     let data = {};
     try { data = await res.json(); } catch (e) { /* ignore */ }
-    if (!res.ok) return { ok: false, error: data.error || ('HTTP ' + res.status) };
+    if (!res.ok) return { ok: false, status: res.status, error: data.error || ('HTTP ' + res.status) };
     return data;
   }
 
@@ -79,6 +79,7 @@
   async function refreshStatus() {
     const res = await api('/api/status');
     if (!res.ok) { toast(res.error || '获取登录状态失败', 'error'); return; }
+    const wasLoggedIn = !!(S.status && S.status.logged_in);
     S.status = res;
     $('mockBadge').classList.toggle('hidden', !res.mock);
     const logged = !!res.logged_in;
@@ -97,9 +98,12 @@
       avatar.style.backgroundImage = '';
       avatar.textContent = logged ? (res.uname || 'UP').slice(0, 2) : 'UP';
     }
-    if (!logged && !res.mock && !sessionStorage.getItem('loginPrompted')) {
-      sessionStorage.setItem('loginPrompted', '1');
-      setTimeout(openLogin, 350);
+    if (!logged && !res.mock) {
+      if (wasLoggedIn) toast('登录态已失效，请重新扫码登录', 'error');
+      if (wasLoggedIn || !sessionStorage.getItem('loginPrompted')) {
+        sessionStorage.setItem('loginPrompted', '1');
+        setTimeout(openLogin, 350);
+      }
     }
     updateIdentifyGate();
     loadSeasons();
@@ -116,6 +120,14 @@
     if (!S.submitting) $('submitBtn').disabled = blocked;
   }
 
+  function switchLoginTab(tab) {
+    document.querySelectorAll('.ltab').forEach((b) => b.classList.toggle('active', b.getAttribute('data-ltab') === tab));
+    $('loginQrPane').classList.toggle('hidden', tab !== 'qr');
+    $('loginCookiePane').classList.toggle('hidden', tab !== 'cookie');
+    $('loginSave').classList.toggle('hidden', tab !== 'cookie');
+    if (tab === 'qr') startQrLogin(); else stopQrPoll();
+  }
+
   function openLogin() {
     if (S.status && S.status.mock) {
       toast('当前以 --mock 演示模式启动，账号是模拟的「示例UP主」，不读取也不校验任何 Cookie；请改用真实模式启动（如 python app.py --cookies cookies.json）', 'error');
@@ -124,9 +136,51 @@
     $('loginError').classList.add('hidden');
     $('cookieText').value = '';
     $('loginModal').classList.remove('hidden');
-    setTimeout(() => $('cookieText').focus(), 50);
+    switchLoginTab('qr');
   }
-  function closeLogin() { $('loginModal').classList.add('hidden'); }
+  function closeLogin() { $('loginModal').classList.add('hidden'); stopQrPoll(); }
+
+  let qrPollTimer = null;
+  function stopQrPoll() {
+    if (qrPollTimer) { clearTimeout(qrPollTimer); qrPollTimer = null; }
+  }
+  function setQrStatus(text, cls) {
+    const el = $('qrStatus');
+    el.textContent = text;
+    el.className = 'qr-tip' + (cls ? ' ' + cls : '');
+  }
+  async function startQrLogin() {
+    stopQrPoll();
+    $('qrBox').innerHTML = '';
+    setQrStatus('正在获取登录二维码…');
+    const res = await api('/api/login/qrcode', {});
+    if (!res.ok) { setQrStatus(res.error || '获取二维码失败', 'err'); return; }
+    if (typeof QRCode === 'function') {
+      new QRCode($('qrBox'), { text: res.url, width: 152, height: 152,
+        colorDark: '#18191c', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
+    } else {
+      $('qrBox').innerHTML = '<a href="' + esc(res.url) + '" target="_blank">点此打开登录链接</a>';
+    }
+    setQrStatus('请使用哔哩哔哩 App 扫码');
+    pollQr(res.qrcode_key, 0);
+  }
+  async function pollQr(key, elapsed) {
+    if ($('loginModal').classList.contains('hidden')) return;
+    if (elapsed > 180) { setQrStatus('二维码已过期，请点击刷新', 'err'); return; }
+    const res = await api('/api/login/qrcode/poll?key=' + encodeURIComponent(key));
+    if (!res.ok) { setQrStatus(res.error || '轮询失败', 'err'); return; }
+    if (res.status === 'success') {
+      stopQrPoll();
+      closeLogin();
+      toast('扫码登录成功：' + ((res.status_info && res.status_info.uname) || '已登录'), 'ok');
+      await refreshStatus();
+      loadPre();
+      return;
+    }
+    if (res.status === 'expired') { setQrStatus('二维码已过期，请点击刷新', 'err'); return; }
+    setQrStatus(res.message || '等待扫码', res.status === 'scanned' ? 'ok' : '');
+    qrPollTimer = setTimeout(() => pollQr(key, elapsed + 2), 2000);
+  }
 
   async function saveCookies() {
     const text = $('cookieText').value.trim();
@@ -642,6 +696,10 @@
     const res = await api('/api/submit', body);
     if (!res.ok) {
       failJob(res.error || '提交失败');
+      if (res.status === 401) {
+        refreshStatus();
+        openLogin();
+      }
       return;
     }
     S.jobId = res.job_id;
@@ -719,6 +777,10 @@
     $('loginClose').addEventListener('click', closeLogin);
     $('loginCancel').addEventListener('click', closeLogin);
     $('loginSave').addEventListener('click', saveCookies);
+    $('qrRefresh').addEventListener('click', startQrLogin);
+    document.querySelectorAll('.ltab').forEach((b) => {
+      b.addEventListener('click', () => switchLoginTab(b.getAttribute('data-ltab')));
+    });
     $('loginModal').addEventListener('click', (e) => { if (e.target === $('loginModal')) closeLogin(); });
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
@@ -1312,6 +1374,8 @@
     loadPre();
     loadSeasons();
     if (location.hash === '#manage') switchView('manage');
+    // 每 60 秒巡检一次登录态，失效时自动引导扫码
+    setInterval(() => { if (!S.submitting) refreshStatus(); }, 60000);
   }
 
   if (document.readyState === 'loading') {

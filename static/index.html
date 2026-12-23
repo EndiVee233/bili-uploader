@@ -325,18 +325,32 @@
 
 <div class="modal-mask hidden" id="loginModal">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
-    <div class="modal-head"><h3 id="loginTitle">登录 / 配置凭据</h3><button class="modal-close" id="loginClose" type="button" aria-label="关闭">×</button></div>
+    <div class="modal-head"><h3 id="loginTitle">登录 bilibili</h3><button class="modal-close" id="loginClose" type="button" aria-label="关闭">×</button></div>
     <div class="modal-body">
-      <p class="modal-text">投稿需要 <code>SESSDATA</code> 与 <code>bili_jct</code>。可以粘贴以下任意一种：</p>
-      <ul class="modal-list">
-        <li>浏览器开发者工具里复制 <code>member.bilibili.com</code> 请求的 Cookie 请求头；</li>
-        <li><code>biliup login</code> 生成的 <code>cookies.json</code> 绝对路径；</li>
-        <li><code>{"SESSDATA":"...","bili_jct":"..."}</code> 形式的 JSON。</li>
-      </ul>
-      <textarea id="cookieText" rows="4" class="mono" placeholder="SESSDATA=...; bili_jct=...   或   /path/to/cookies.json"></textarea>
+      <div class="login-tabs">
+        <button class="ltab active" data-ltab="qr" type="button">扫码登录</button>
+        <button class="ltab" data-ltab="cookie" type="button">粘贴 Cookie</button>
+      </div>
+      <div id="loginQrPane">
+        <div class="qr-wrap">
+          <div id="qrBox" class="qr-box"></div>
+          <p class="qr-tip" id="qrStatus">正在获取登录二维码…</p>
+          <button class="chip-btn" id="qrRefresh" type="button">刷新二维码</button>
+        </div>
+        <p class="field-tip">打开哔哩哔哩 App → 我的 → 扫一扫；登录状态会保存到本机，长期有效。</p>
+      </div>
+      <div id="loginCookiePane" class="hidden">
+        <p class="modal-text">投稿需要 <code>SESSDATA</code> 与 <code>bili_jct</code>。可以粘贴以下任意一种：</p>
+        <ul class="modal-list">
+          <li>浏览器开发者工具里复制 <code>member.bilibili.com</code> 请求的 Cookie 请求头；</li>
+          <li><code>biliup login</code> 生成的 <code>cookies.json</code> 绝对路径；</li>
+          <li><code>{"SESSDATA":"...","bili_jct":"..."}</code> 形式的 JSON。</li>
+        </ul>
+        <textarea id="cookieText" rows="4" class="mono" placeholder="SESSDATA=...; bili_jct=...   或   /path/to/cookies.json"></textarea>
+      </div>
       <p class="modal-error hidden" id="loginError"></p>
     </div>
-    <div class="modal-foot"><button class="btn-ghost" id="loginCancel" type="button">取消</button><button class="submit-btn small" id="loginSave" type="button">保存并验证</button></div>
+    <div class="modal-foot"><button class="btn-ghost" id="loginCancel" type="button">取消</button><button class="submit-btn small hidden" id="loginSave" type="button">保存并验证</button></div>
   </div>
 </div>
 
@@ -405,6 +419,7 @@
 </div>
 
 <div class="toast-wrap" id="toastWrap" aria-live="polite"></div>
+<script src="/static/qrcode.min.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

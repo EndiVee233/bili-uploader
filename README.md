@@ -21,7 +21,8 @@ python app.py --mock              # 演示模式（不向 B 站提交）
 python app.py                     # 真实模式（页面右上角粘贴 Cookie）
 ```
 
-打开 `http://127.0.0.1:8765/`。
+打开 `http://127.0.0.1:8765/`，未登录时会自动弹出**扫码登录**二维码：用哔哩哔哩 App 扫一扫并确认即可。
+登录凭据会持久保存到 `session_cookies.json`，后台每 10 分钟保活一次；若 Cookie 被 B 站作废，页面会自动检测并弹出扫码框。也可以切到「粘贴 Cookie」手动输入。
 
 > 注意：`session_cookies.json`（如你自己保存）含明文凭据，已在 `.gitignore` 中排除，请勿提交。
 
