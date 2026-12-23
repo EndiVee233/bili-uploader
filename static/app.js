@@ -493,34 +493,6 @@
     reader.readAsDataURL(file);
   }
 
-  // 通过服务端原生图片选择框选择封面（不经浏览器中转）
-  async function pickNativeCover() {
-    if (picking) return;
-    picking = true;
-    let res;
-    try {
-      res = await api('/api/pick-cover', {});
-    } catch (e) {
-      toast('调起图片选择框失败：' + (e.message || e), 'error');
-      return;
-    } finally {
-      picking = false;
-    }
-    if (!res.ok) { toast(res.error || '选择封面失败', 'error'); return; }
-    if (res.cancelled) return;
-    S.coverData = res.data_url;
-    S.coverName = res.name;
-    $('coverPreview').src = res.data_url;
-    $('coverPreview').classList.remove('hidden');
-    $('coverPlaceholder').classList.add('hidden');
-    $('coverName').textContent = '已选择：' + res.name + '（' + formatSize(res.size) + '）';
-    $('coverRemoveBtn').classList.remove('hidden');
-    const pc = $('previewCoverImg');
-    pc.src = res.data_url;
-    pc.classList.remove('hidden');
-    $('previewCoverEmpty').classList.add('hidden');
-  }
-
   function clearCover() {
     S.coverData = null;
     S.coverName = '';
@@ -893,10 +865,10 @@
       if (val.trim()) { addTags(val); $('tagInput').value = ''; }
     });
 
-    // 封面
-    $('coverBox').addEventListener('click', pickNativeCover);
+    // 封面：与稿件管理编辑弹窗一致，使用浏览器文件选择（原生对话框在某些环境不稳定）
+    $('coverBox').addEventListener('click', () => $('coverInput').click());
     $('coverBox').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickNativeCover(); }
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('coverInput').click(); }
     });
     $('coverInput').addEventListener('change', () => onCoverPicked($('coverInput').files[0]));
     $('coverRemoveBtn').addEventListener('click', (e) => { e.stopPropagation(); clearCover(); });
