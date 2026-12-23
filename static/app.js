@@ -427,33 +427,36 @@
     xhr.send(file);
   }
 
+  let picking = false;
   // 通过服务端弹出 Windows 原生文件选择框，拿到本机绝对路径后直接注册（不经浏览器中转）
   async function pickNativeFiles() {
-    let res;
+    if (picking) return;
+    picking = true;
     try {
-      res = await api('/api/pick-files', { kind: 'video', multi: true });
+      const res = await api('/api/pick-files', { kind: 'video', multi: true });
+      if (!res.ok) { toast(res.error || '选择文件失败', 'error'); return; }
+      const files = res.files || [];
+      if (!files.length) {
+        if (!res.cancelled) toast('未选择文件', 'error');
+        return;
+      }
+      let added = 0;
+      for (const f of files) {
+        const reg = await api('/api/local_video', { path: f.path });
+        if (!reg.ok) { toast('添加失败：' + f.name + '（' + (reg.error || '') + '）', 'error'); continue; }
+        S.files.push({
+          key: newKey(), name: reg.name, size: reg.size, title: '', mode: 'local',
+          state: 'ready', progress: 100, token: reg.token,
+        });
+        added++;
+      }
+      renderFiles();
+      if (added) toast('已从本机添加 ' + added + ' 个视频', 'ok');
     } catch (e) {
       toast('调起文件选择框失败：' + (e.message || e), 'error');
-      return;
+    } finally {
+      picking = false;
     }
-    if (!res.ok) { toast(res.error || '选择文件失败', 'error'); return; }
-    const files = res.files || [];
-    if (!files.length) {
-      if (!res.cancelled) toast('未选择文件', 'error');
-      return;
-    }
-    let added = 0;
-    for (const f of files) {
-      const reg = await api('/api/local_video', { path: f.path });
-      if (!reg.ok) { toast('添加失败：' + f.name + '（' + (reg.error || '') + '）', 'error'); continue; }
-      S.files.push({
-        key: newKey(), name: reg.name, size: reg.size, title: '', mode: 'local',
-        state: 'ready', progress: 100, token: reg.token,
-      });
-      added++;
-    }
-    renderFiles();
-    if (added) toast('已从本机添加 ' + added + ' 个视频', 'ok');
   }
 
   // 兼容旧入口
@@ -492,12 +495,16 @@
 
   // 通过服务端原生图片选择框选择封面（不经浏览器中转）
   async function pickNativeCover() {
+    if (picking) return;
+    picking = true;
     let res;
     try {
       res = await api('/api/pick-cover', {});
     } catch (e) {
       toast('调起图片选择框失败：' + (e.message || e), 'error');
       return;
+    } finally {
+      picking = false;
     }
     if (!res.ok) { toast(res.error || '选择封面失败', 'error'); return; }
     if (res.cancelled) return;
@@ -1175,6 +1182,7 @@
 
   async function openEditModal(bvid) {
     S.edit = { bvid: null, coverData: null, data: null };
+    $('editError').classList.add('hidden');
     const res = await api('/api/archive/view?bvid=' + encodeURIComponent(bvid));
     if (!res.ok) { toast(res.error || '加载稿件信息失败', 'error'); return; }
     if (!S.humanTypes.length) { try { await loadPre(); } catch (e) { /* ignore */ } }
@@ -1272,7 +1280,14 @@
     const res = await api('/api/archive/edit', body);
     $('editSave').disabled = false;
     $('editSave').textContent = '保存修改';
-    if (!res.ok) { toast(res.error || '保存失败', 'error'); return; }
+    if (!res.ok) {
+      const msg = res.error || '保存失败';
+      $('editError').textContent = msg;
+      $('editError').classList.remove('hidden');
+      toast(msg, 'error');
+      return;
+    }
+    $('editError').classList.add('hidden');
     closeEditModal();
     toast('已提交修改，稿件将重新审核', 'ok');
     loadArchives();

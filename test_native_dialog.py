@@ -12,8 +12,8 @@ class NativeDialogTests(unittest.TestCase):
 
     def test_filter_string(self):
         f = nd._filter_string(nd.VIDEO_EXT, "视频文件")
-        self.assertTrue(f.startswith("视频文件|*.mp4;"))
-        self.assertIn("所有文件|*.*", f)
+        self.assertTrue(f.startswith("视频文件\0*.mp4;"))
+        self.assertIn("\0所有文件\0*.*", f)
         self.assertTrue(f.endswith("\0"))
 
     def test_parse_single(self):
@@ -28,17 +28,16 @@ class NativeDialogTests(unittest.TestCase):
         self.assertEqual(nd._parse_multi(""), [])
 
     @unittest.skipUnless(nd.IS_WINDOWS, "Windows only")
-    def test_openfilename_struct_accepts_buffer(self):
-        """回归：lpstrFile 必须是 c_void_p + cast，否则赋值 c_wchar_Array 会报类型错误。"""
-        buf = ctypes.create_unicode_buffer(65536)
-        ofn = nd.OPENFILENAMEW()
-        ofn.lStructSize = ctypes.sizeof(nd.OPENFILENAMEW)
-        ofn.lpstrFilter = nd._filter_string(nd.VIDEO_EXT, "视频文件")
-        ofn.lpstrFile = ctypes.cast(buf, ctypes.c_void_p)
-        ofn.nMaxFile = len(buf)
-        ofn.Flags = nd.OFN_EXPLORER | nd.OFN_FILEMUSTEXIST | nd.OFN_ALLOWMULTISELECT
+    def test_build_ofn_keeps_buffers_alive(self):
+        """回归：所有字符串缓冲区需用 c_void_p + cast 且保持存活，避免 access violation。"""
+        ofn, file_buf, keepalive = nd._build_ofn("video", True, "选择视频", None)
         self.assertTrue(ofn.lpstrFile)
+        self.assertTrue(ofn.lpstrFilter)
+        self.assertTrue(ofn.lpstrTitle)
+        self.assertEqual(len(keepalive), 4)
         self.assertEqual(ofn.lStructSize, 152)
+        self.assertEqual(ofn.nMaxFile, len(file_buf))
+        self.assertTrue(ofn.Flags & nd.OFN_ALLOWMULTISELECT)
 
     def test_video_and_image_extensions(self):
         self.assertIn(".mp4", nd.VIDEO_EXT)

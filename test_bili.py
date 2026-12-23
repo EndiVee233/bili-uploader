@@ -488,6 +488,19 @@ class EditAndSeasonPayloadTests(unittest.TestCase):
             bili.MockBiliClient._mock_state = None
 
 
+class EditQueryTests(unittest.TestCase):
+    def test_edit_query_uses_web_cn_client(self):
+        q = dict(bili.edit_query(None, 12345, "csrf"))
+        self.assertEqual(json.loads(q["x-bili-device-req-json"])["mobi_app"], "web_cn")
+        self.assertEqual(q["csrf"], "csrf")
+        self.assertEqual(q["t"], "12345")
+
+    def test_device_req_json_customizable(self):
+        d = json.loads(bili.device_req_json("web_i", "333.1024"))
+        self.assertEqual(d["mobi_app"], "web_i")
+        self.assertEqual(d["spmid"], "333.1024")
+
+
 class QrLoginTests(unittest.TestCase):
     def test_qrcode_poll_states(self):
         class FakeHeaders:

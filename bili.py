@@ -111,13 +111,13 @@ def locale_json(lang: str) -> str:
     )
 
 
-def device_req_json() -> str:
+def device_req_json(mobi_app: str = "web_i", spmid: str = UPLOAD_SPMID) -> str:
     return json.dumps(
         {
             "platform": "web",
             "device": "pc",
-            "mobi_app": "web_i",
-            "spmid": UPLOAD_SPMID,
+            "mobi_app": mobi_app,
+            "spmid": spmid,
         },
         separators=(",", ":"),
     )
@@ -141,11 +141,13 @@ def submit_query(lang: str | None, ts_ms: int, csrf: str) -> list[tuple[str, str
 
 
 def edit_query(lang: str | None, ts_ms: int, csrf: str) -> list[tuple[str, str]]:
-    query: list[tuple[str, str]] = []
-    if lang:
-        query.extend(locale_query(lang))
-    query.append(("t", str(ts_ms)))
-    query.append(("csrf", csrf))
+    """编辑页使用国内版 Web 客户端标识（web_cn），与真实稿件编辑页一致。"""
+    query: list[tuple[str, str]] = [
+        ("x-bili-locale-json", locale_json("zh-Hans")),
+        ("x-bili-device-req-json", device_req_json("web_cn", "0.0")),
+        ("t", str(ts_ms)),
+        ("csrf", csrf),
+    ]
     return query
 
 
@@ -850,7 +852,10 @@ class BiliClient:
             timeout=60,
         )
         if resp.get("code") != 0:
-            raise BiliError(resp.get("message") or "稿件编辑失败", resp.get("code"))
+            msg = resp.get("message") or "稿件编辑失败"
+            if resp.get("code") == 266008:
+                msg = "当前版本不支持编辑该稿件（code 266008），请确认稿件来源与投稿区版本"
+            raise BiliError(msg, resp.get("code"))
         return resp.get("data") or {}
 
     def list_seasons(self, pn: int = 1, ps: int = 50) -> list[dict]:
