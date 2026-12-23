@@ -141,11 +141,11 @@ def submit_query(lang: str | None, ts_ms: int, csrf: str) -> list[tuple[str, str
 
 
 def edit_query(lang: str | None, ts_ms: int, csrf: str,
-               mobi_app: str = "web_cn") -> list[tuple[str, str]]:
+               mobi_app: str = "web_cn", spmid: str = "0.0") -> list[tuple[str, str]]:
     """编辑请求的客户端标识：国内稿件用 web_cn，Global 稿件用 web_i。"""
     query: list[tuple[str, str]] = [
         ("x-bili-locale-json", locale_json(lang or "zh-Hans")),
-        ("x-bili-device-req-json", device_req_json(mobi_app, "0.0")),
+        ("x-bili-device-req-json", device_req_json(mobi_app, spmid)),
         ("t", str(ts_ms)),
         ("csrf", csrf),
     ]
@@ -847,16 +847,17 @@ class BiliClient:
         archive = (view.get("data") or {}).get("archive") or {}
         overseas = bool(archive.get("is_from_white_version"))
         if overseas:
-            combos = [("en", "web_i"), ("zh-Hans", "web_cn")]
+            combos = [("en", "web_i", UPLOAD_SPMID), ("zh-Hans", "web_cn", "0.0")]
         else:
-            combos = [("zh-Hans", "web_cn"), ("en", "web_i")]
+            combos = [("zh-Hans", "web_cn", "0.0"), ("en", "web_i", UPLOAD_SPMID)]
         explicit = normalize_lang(lang)
         if explicit:
-            combos = [(explicit, combos[0][1])] + [c for c in combos if c[1] != combos[0][1]]
+            combos = [(explicit, combos[0][1], combos[0][2])] + \
+                     [c for c in combos if c[1] != combos[0][1]]
         last_err: BiliError | None = None
-        for use_lang, mobi_app in combos:
+        for use_lang, mobi_app, spmid in combos:
             ts = int(time.time() * 1000)
-            query = edit_query(use_lang, ts, csrf, mobi_app=mobi_app)
+            query = edit_query(use_lang, ts, csrf, mobi_app=mobi_app, spmid=spmid)
             url = _with_query(_url(MEMBER_BASE, "/x/vu/web/edit"), query)
             resp = self._json(
                 "POST", url, body=payload,
@@ -871,9 +872,13 @@ class BiliClient:
                 return resp.get("data") or {}
             last_err = BiliError(resp.get("message") or "稿件编辑失败", resp.get("code"))
             if resp.get("code") != 266008:
-                raise last_err
-        msg = "当前版本不支持编辑该稿件（code 266008），请确认稿件来源与投稿区版本"
-        raise BiliError(msg, 266008)
+                break
+        if last_err and last_err.code == 21540:
+            raise BiliError("保存过于频繁（B 站限流 21540），请等 1~2 分钟后再试，不要连续点击保存", 21540)
+        if last_err and last_err.code == 266008:
+            msg = "当前版本不支持编辑该稿件（code 266008），请确认稿件来源与投稿区版本"
+            raise BiliError(msg, 266008)
+        raise last_err if last_err else BiliError("稿件编辑失败")
 
     def list_seasons(self, pn: int = 1, ps: int = 50) -> list[dict]:
         url = _with_query(_url(MEMBER_BASE, "/x2/creative/web/seasons"), {

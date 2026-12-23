@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import json
 import os
 import secrets
@@ -43,6 +44,10 @@ SESSION_FILE = os.path.join(APP_DIR, "session_cookies.json")
 LOCK = threading.Lock()
 STATE: dict = {"cookies": {}, "source": "", "mock": False, "cookies_path": ""}
 TOKENS: dict[str, dict] = {}
+# 封面上传缓存：同一份图片（按内容哈希）只上传一次，重试保存时复用已上传的 URL，
+# 避免反复调 cover/up 触发 B 站限流
+COVER_CACHE: dict[str, str] = {}
+COVER_CACHE_LOCK = threading.Lock()
 JOBS: dict[str, dict] = {}
 
 MIME = {
@@ -836,7 +841,15 @@ class Handler(BaseHTTPRequestHandler):
                 cover_bytes = decode_cover(body.get("cover_data"))
                 client = make_client()
                 if cover_bytes:
-                    changes["cover"] = client.cover_up(cover_bytes, lang)
+                    key = hashlib.sha256(cover_bytes).hexdigest()
+                    with COVER_CACHE_LOCK:
+                        cached = COVER_CACHE.get(key)
+                    if cached:
+                        changes["cover"] = cached
+                    else:
+                        changes["cover"] = client.cover_up(cover_bytes, lang)
+                        with COVER_CACHE_LOCK:
+                            COVER_CACHE[key] = changes["cover"]
                 data = client.edit_web(bvid, changes, lang)
                 return self._json({"ok": True, "data": data})
             if path == "/api/archive/season":
