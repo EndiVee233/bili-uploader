@@ -531,6 +531,12 @@ class QrLoginTests(unittest.TestCase):
         with self.assertRaises(bili.BiliError):
             c.qrcode_poll("key")
 
+    def test_cover_up_alias_exists(self):
+        c = BiliClient({})
+        self.assertTrue(callable(getattr(c, "cover_up", None)))
+        self.assertTrue(callable(getattr(c, "cover_up_for", None)))
+        self.assertEqual(c.cover_up_for, c.cover_up)
+
     def test_json_403_html_is_friendly(self):
         c = BiliClient({})
         c.request = lambda *a, **kw: (403, b'<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01"><html>err</html>')

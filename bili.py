@@ -770,6 +770,9 @@ class BiliClient:
             raise BiliError("封面上传失败：%s" % (resp.get("message") or resp))
         return resp["data"]["url"]
 
+    # 兼容旧调用名
+    cover_up_for = cover_up
+
     def submit_web(self, meta: dict, videos: list[dict]) -> dict:
         lang = normalize_lang(meta.get("lang"))
         csrf = self.csrf or self.cookies.get("bili_jct", "")

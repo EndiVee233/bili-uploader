@@ -836,7 +836,7 @@ class Handler(BaseHTTPRequestHandler):
                 cover_bytes = decode_cover(body.get("cover_data"))
                 client = make_client()
                 if cover_bytes:
-                    changes["cover"] = client.cover_up_for(cover_bytes, lang)
+                    changes["cover"] = client.cover_up(cover_bytes, lang)
                 data = client.edit_web(bvid, changes, lang)
                 return self._json({"ok": True, "data": data})
             if path == "/api/archive/season":
