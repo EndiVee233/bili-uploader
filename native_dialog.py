@@ -113,14 +113,30 @@ def pick_files(kind: str = "video", multiselect: bool = True,
 
     # 串行化弹窗，避免并发调用 comdlg32 导致 access violation
     with _DIALOG_LOCK:
-        ofn, file_buf, _keepalive = _build_ofn(kind, multiselect, title, initial_dir)
-        dll = ctypes.WinDLL("comdlg32", use_last_error=True)
-        dll.GetOpenFileNameW.argtypes = [ctypes.POINTER(OPENFILENAMEW)]
-        dll.GetOpenFileNameW.restype = wintypes.BOOL
-        ok = dll.GetOpenFileNameW(ctypes.byref(ofn))
-        if not ok:
-            return []
-        return _parse_multi(file_buf.value)
+        # 对话框走 shell/COM 实现，调用线程必须初始化 COM（STA），
+        # 否则部分环境下 GetOpenFileNameW 会直接 access violation
+        co_init = False
+        try:
+            ole32 = ctypes.WinDLL("ole32", use_last_error=True)
+            hr = ole32.CoInitializeEx(None, 0x2)  # COINIT_APARTMENTTHREADED
+            co_init = hr == 0  # S_OK 时才需要配对 CoUninitialize
+        except OSError:
+            pass
+        try:
+            ofn, file_buf, _keepalive = _build_ofn(kind, multiselect, title, initial_dir)
+            dll = ctypes.WinDLL("comdlg32", use_last_error=True)
+            dll.GetOpenFileNameW.argtypes = [ctypes.POINTER(OPENFILENAMEW)]
+            dll.GetOpenFileNameW.restype = wintypes.BOOL
+            ok = dll.GetOpenFileNameW(ctypes.byref(ofn))
+            if not ok:
+                return []
+            return _parse_multi(file_buf.value)
+        finally:
+            if co_init:
+                try:
+                    ole32.CoUninitialize()
+                except OSError:
+                    pass
 
 
 if __name__ == "__main__":
