@@ -838,6 +838,13 @@ class Handler(BaseHTTPRequestHandler):
                     raise ApiError("缺少 bvid")
                 lang = normalize_lang(body.get("lang"))
                 changes = clean_edit_changes(body.get("changes") or {}, lang)
+                raw_sg = body.get("source_global")
+                if isinstance(raw_sg, bool):
+                    source_global = raw_sg
+                elif raw_sg in (0, 1, "0", "1"):
+                    source_global = bool(int(raw_sg))
+                else:
+                    source_global = None
                 cover_bytes = decode_cover(body.get("cover_data"))
                 client = make_client()
                 if cover_bytes:
@@ -850,7 +857,7 @@ class Handler(BaseHTTPRequestHandler):
                         changes["cover"] = client.cover_up(cover_bytes, lang)
                         with COVER_CACHE_LOCK:
                             COVER_CACHE[key] = changes["cover"]
-                data = client.edit_web(bvid, changes, lang)
+                data = client.edit_web(bvid, changes, lang, source_global=source_global)
                 return self._json({"ok": True, "data": data})
             if path == "/api/archive/season":
                 body = self._read_json()

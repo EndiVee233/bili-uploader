@@ -1153,13 +1153,15 @@
   }
 
   async function openEditModal(bvid) {
-    S.edit = { bvid: null, coverData: null, data: null };
+    S.edit = { bvid: null, coverData: null, data: null, sourceGlobal: null };
     $('editError').classList.add('hidden');
+    const listed = (S.archives || []).find((a) => a.bvid === bvid);
+    const sourceGlobal = listed ? !!listed.source_global : null;
     const res = await api('/api/archive/view?bvid=' + encodeURIComponent(bvid));
     if (!res.ok) { toast(res.error || '加载稿件信息失败', 'error'); return; }
     if (!S.humanTypes.length) { try { await loadPre(); } catch (e) { /* ignore */ } }
     const d = res.data || {}; const arc = d.archive || {};
-    S.edit = { bvid, coverData: null, data: d };
+    S.edit = { bvid, coverData: null, data: d, sourceGlobal };
     $('editBvid').textContent = bvid + ' · aid ' + (arc.aid || '-');
     const ss = res.season_state || {};
     $('editTitleInfo').textContent = '当前状态：' + (arc.state_desc || '-') + '　·　'
@@ -1246,6 +1248,7 @@
       dynamic_video: $('editDynamicVideo').checked ? 1 : 0,
     };
     const body = { bvid: S.edit.bvid, changes, lang: S.lang || null };
+    if (S.edit.sourceGlobal !== null && S.edit.sourceGlobal !== undefined) body.source_global = S.edit.sourceGlobal;
     if (S.edit.coverData) body.cover_data = S.edit.coverData;
     $('editSave').disabled = true;
     $('editSave').textContent = '保存中…';

@@ -544,6 +544,23 @@ class EditQueryTests(unittest.TestCase):
         c2.edit_web("BV1x", {"title": "n"})
         self.assertEqual(calls, [("en", "web_i")])
 
+        # 传入 source_global=True 提示：即使 view 里没有 is_from_white_version（实际接口不返回），
+        # 也只发 1 个海外请求，不会先白发一个必 266008 的国内请求
+        calls.clear()
+        c3 = StubClient()
+        c3._overseas = None  # view 返回的 archive 缺该字段
+        c3._fail_first = False
+        c3.edit_web("BV1x", {"title": "n"}, source_global=True)
+        self.assertEqual(calls, [("en", "web_i")])
+
+        # source_global=False：只发 1 个国内请求
+        calls.clear()
+        c4 = StubClient()
+        c4._overseas = True  # 即使 view 误标，也以提示为准
+        c4._fail_first = False
+        c4.edit_web("BV1x", {"title": "n"}, source_global=False)
+        self.assertEqual(calls, [("zh-Hans", "web_cn")])
+
 
 class QrLoginTests(unittest.TestCase):
     def test_qrcode_poll_states(self):

@@ -833,11 +833,13 @@ class BiliClient:
             raise BiliError(resp.get("message") or "获取稿件列表失败", resp.get("code"))
         return resp
 
-    def edit_web(self, bvid: str, changes: dict, lang: str | None = None) -> dict:
+    def edit_web(self, bvid: str, changes: dict, lang: str | None = None,
+                 source_global: bool | None = None) -> dict:
         """编辑已有稿件：先查 archive/view，按真实编辑页的字段构造请求并提交。
 
-        按稿件来源选择客户端标识：国内稿件 web_cn，Global 稿件 web_i；
-        一种组合报 266008（版本不支持）时自动换另一种组合重试。
+        按稿件来源选择客户端标识（可由调用方传入 source_global 提示，避免先发
+        一个必 266008 的错误组合被计入限流）：国内稿件 web_cn、Global 稿件 web_i。
+        一种组合报 266008（版本不支持）时才换另一种组合重试。
         """
         view = self.view_archive(bvid=bvid, lang=lang)
         payload = build_edit_payload(view, changes)
@@ -845,8 +847,9 @@ class BiliClient:
         if not csrf:
             raise BiliError("缺少 bili_jct（csrf）Cookie")
         archive = (view.get("data") or {}).get("archive") or {}
-        overseas = bool(archive.get("is_from_white_version"))
-        if overseas:
+        if source_global is None:
+            source_global = bool(archive.get("is_from_white_version"))
+        if source_global:
             combos = [("en", "web_i", UPLOAD_SPMID), ("zh-Hans", "web_cn", "0.0")]
         else:
             combos = [("zh-Hans", "web_cn", "0.0"), ("en", "web_i", UPLOAD_SPMID)]
@@ -1205,7 +1208,7 @@ class MockBiliClient(BiliClient):
                 return {"code": 0, "data": data}
         raise BiliError("稿件不存在", -404)
 
-    def edit_web(self, bvid: str, changes: dict, lang=None) -> dict:
+    def edit_web(self, bvid: str, changes: dict, lang=None, source_global=None) -> dict:
         time.sleep(0.5)
         for arc in self._mock_archives():
             if arc["bvid"] == bvid:
