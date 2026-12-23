@@ -500,6 +500,50 @@ class EditQueryTests(unittest.TestCase):
         self.assertEqual(d["mobi_app"], "web_i")
         self.assertEqual(d["spmid"], "333.1024")
 
+    def test_edit_query_overseas_client(self):
+        q = dict(bili.edit_query("en", 12345, "csrf", mobi_app="web_i"))
+        self.assertEqual(json.loads(q["x-bili-device-req-json"])["mobi_app"], "web_i")
+        locale = json.loads(q["x-bili-locale-json"])
+        self.assertEqual(locale["c_locale"]["language"], "en")
+
+    def test_edit_web_picks_client_by_archive_source(self):
+        calls = []
+
+        class StubClient(bili.BiliClient):
+            def __init__(self):  # 不调 super，避免真实 Cookie 校验
+                self.cookies = {"bili_jct": "csrf"}
+                self.csrf = "csrf"
+
+            def view_archive(self, bvid=None, aid=None, lang=None):
+                return {"code": 0, "data": {
+                    "archive": {"title": "T", "is_from_white_version": self._overseas},
+                    "videos": [],
+                }}
+
+            def _json(self, method, url, **kw):
+                q = dict(bili.parse.parse_qs(url.split("?", 1)[1]))
+                calls.append((json.loads(q["x-bili-locale-json"][0])["c_locale"]["language"],
+                              json.loads(q["x-bili-device-req-json"][0])["mobi_app"]))
+                if self._fail_first and len(calls) == 1:
+                    return {"code": 266008, "message": "not supported"}
+                return {"code": 0, "data": {}}
+
+        # 国内稿件：先 web_cn + zh-Hans
+        c = StubClient()
+        c._overseas = False
+        c._fail_first = True  # 第一次故意失败，验证降级顺序
+        c.edit_web("BV1x", {"title": "n"})
+        self.assertEqual(calls[0], ("zh-Hans", "web_cn"))
+        self.assertEqual(calls[1], ("en", "web_i"))
+
+        # Global 稿件：先 web_i + en
+        calls.clear()
+        c2 = StubClient()
+        c2._overseas = True
+        c2._fail_first = False
+        c2.edit_web("BV1x", {"title": "n"})
+        self.assertEqual(calls, [("en", "web_i")])
+
 
 class QrLoginTests(unittest.TestCase):
     def test_qrcode_poll_states(self):
